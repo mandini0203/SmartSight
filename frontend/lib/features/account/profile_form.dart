@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 
 import '../../core/app_dependencies.dart';
+import '../../core/l10n/l10n.dart';
 import '../../core/auth/nic.dart';
 import '../../core/auth/profile.dart';
 import '../../core/voice/form_speech.dart';
@@ -633,7 +634,12 @@ class _ChoiceField<T> extends StatelessWidget {
             key: ValueKey(value),
             isExpanded: true,
             itemHeight: null,
-            decoration: InputDecoration(labelText: label, helperText: helper, errorText: error, helperMaxLines: 2),
+            decoration: InputDecoration(
+              labelText: context.tr(label),
+              helperText: helper == null ? null : context.tr(helper!),
+              errorText: error == null ? null : context.tr(error!),
+              helperMaxLines: 2,
+            ),
             selectedItemBuilder: (_) => [
               for (final o in options) Text(optionLabel(o), style: const TextStyle(fontSize: 18), overflow: TextOverflow.ellipsis),
             ],
@@ -661,7 +667,7 @@ class _ChoiceField<T> extends StatelessWidget {
           ),
         ),
         IconButton(
-          tooltip: 'Speak ${label.toLowerCase()}',
+          tooltip: context.speakField(label),
           icon: const Icon(Icons.mic),
           iconSize: 30,
           padding: const EdgeInsets.all(14),

@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
+import '../../core/l10n/l10n.dart';
 import '../../app/theme.dart';
 
 /// A large button that always shows a text label next to its icon.
@@ -43,7 +44,7 @@ class LabelledButton extends StatelessWidget {
         ? FilledButton(onPressed: onPressed, child: child)
         : OutlinedButton(onPressed: onPressed, child: child);
     return Semantics(
-      hint: semanticHint,
+      hint: semanticHint == null ? null : context.tr(semanticHint!),
       child: expand ? SizedBox(width: double.infinity, child: button) : button,
     );
   }
@@ -54,13 +55,17 @@ class LabelledButton extends StatelessWidget {
       children: [
         Icon(icon, size: iconSize),
         const SizedBox(height: 4),
-        Text(label, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
+        // A single word shrinks to fit rather than breaking in the middle.
+        if (context.tr(label).contains(' '))
+          Text(label, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis)
+        else
+          FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1)),
       ],
     );
     const padding = EdgeInsets.symmetric(horizontal: 6, vertical: 10);
     final button = primary
         ? FilledButton(onPressed: onPressed, style: FilledButton.styleFrom(padding: padding), child: child)
         : OutlinedButton(onPressed: onPressed, style: OutlinedButton.styleFrom(padding: padding), child: child);
-    return Semantics(hint: semanticHint, child: SizedBox(width: double.infinity, child: button));
+    return Semantics(hint: semanticHint == null ? null : context.tr(semanticHint!), child: SizedBox(width: double.infinity, child: button));
   }
 }

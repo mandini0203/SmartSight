@@ -1,27 +1,36 @@
-# SmartSight backend — versions verified on Windows 10 / Python 3.13 (CPU).
-fastapi==0.156.8
-uvicorn[standard]==0.54.0
-python-multipart==0.0.32
-pydantic==2.13.2
-pydantic-settings==2.12.0
+# SmartSight backend — versions verified on Windows 11 / Python 3.14 (CPU).
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
+python-multipart==0.0.34
+pydantic==2.14.4
+pydantic-settings==2.16.3
 
 # Inference and image processing
-ultralytics==8.4.124          # YOLOv8 runtime (AGPL-3.0)
-torch==2.14.1                 # CPU wheel is sufficient; see README for CUDA
-torchvision==0.29.1           # MobileNetV3 embeddings for personal-item matching
-opencv-python==4.13.0.92
-numpy==2.5.4
+ultralytics==8.4.224          # YOLOv8 runtime (AGPL-3.0)
+torch==2.15.0                 # CPU wheel is sufficient; see README for CUDA
+torchvision==0.29.2           # MobileNetV3 embeddings for personal-item matching
+opencv-python==5.1.0.95
+numpy==2.5.5
 pillow==13.0.0
 
 # YOLO-World text prompts (door / exit-sign detector) need OpenAI CLIP
 clip @ git+https://github.com/ultralytics/CLIP.git@7ffa84b3bfa40c42ecc1c77147a855e69cb2dd40
 ftfy==6.3.1
-regex==2026.9.29
+regex==2026.11.30
+
+# Reading the text on signs (EXIT, TOILET, LADIES); models ship inside the package
+rapidocr-onnxruntime==1.2.3
+onnxruntime==1.32.0
+
+# Optional: pretrained multilingual sentence model for understanding requests
+# (paraphrase-multilingual-MiniLM-L12-v2, ONNX). Download: scripts/download_intent_model.py
+tokenizers==0.23.3
+huggingface_hub==2.6.0        # only for the download script
 
 # User accounts
-sqlalchemy==2.1.6
+sqlalchemy==2.1.9
 argon2-cffi==25.1.0           # password hashing (Argon2id)
-pyjwt==2.12.1                 # access tokens
-google-auth==2.62.0           # Google Sign-In ID-token verification
-requests==2.33.1              # transport used by google-auth
-email-validator==2.3.0
+pyjwt==2.15.1                 # access tokens
+google-auth==2.63.1           # Google Sign-In ID-token verification
+requests==2.34.2              # transport used by google-auth
+email-validator==2.4.0

@@ -19,6 +19,7 @@ from app.schemas.context import (
     Relationship,
     RelationshipType,
     SeatAssessment,
+    SeatObservation,
     SeatStatus,
     TaskType,
 )
@@ -32,7 +33,7 @@ DISCLAIMER = (
     "mobility aid, and confirm important information before relying on it."
 )
 
-SEAT_LABELS = {"chair", "couch", "bench"}
+SEAT_LABELS = {"chair", "couch", "bench", "seat"}  # "seat": found only by the seat model
 MULTI_SEAT_LABELS = {"couch", "bench"}
 SURFACE_LABELS = {"dining table", "bed", "couch", "chair", "bench", "toilet", "sink", "refrigerator"}
 PORTABLE_LABELS = {
@@ -51,6 +52,15 @@ ON_TOP_H_OVERLAP = 0.60       # >=60 % of the item's width lies over the surface
 NEXT_TO_GAP = 0.5             # horizontal gap < 0.5 x the wider box width
 NEXT_TO_BASELINE = 0.10       # bottoms within 10 % of frame height
 MAX_DESCRIBED = 5
+TRAINED_FREE_MIN_CONF = 0.5   # below this a "free" verdict is reported as uncertain
+
+TRAINED_STATUS = {
+    "occupied": SeatStatus.LIKELY_OCCUPIED,
+    "unoccupied": SeatStatus.POTENTIALLY_UNOCCUPIED,
+    "with_object": SeatStatus.HAS_OBJECT,
+}
+STATUS_ORDER = {SeatStatus.POTENTIALLY_UNOCCUPIED: 0, SeatStatus.UNCERTAIN: 1,
+                SeatStatus.HAS_OBJECT: 2, SeatStatus.LIKELY_OCCUPIED: 3}
 
 
 def _plural(label: str, n: int) -> str:
@@ -89,9 +99,15 @@ class RuleBasedContextReasoner(ContextReasoner):
     def analyse(self, request: ContextRequest, fov_degrees: float | None = None) -> ContextResponse:
         frame = request.frame
         fov = fov_degrees or self.default_fov
-        objects = self._objects(request, frame, fov)
+        objects, ids = self._objects(request, frame, fov)
         relationships = self._relationships(objects, frame)
-        seats = self._seats(objects)
+        observations = None
+        if request.seat_occupancy is not None:
+            observations = {}
+            for o in request.seat_occupancy:
+                if o.detection_id in ids:
+                    observations.setdefault(ids[o.detection_id], []).append(o)
+        seats = self._seats(objects, observations)
 
         task = request.task
         if task == TaskType.FIND_OBJECT:
@@ -123,14 +139,18 @@ class RuleBasedContextReasoner(ContextReasoner):
         )
 
     # -- object preparation -------------------------------------------------
-    def _objects(self, request: ContextRequest, frame: FrameInfo, fov: float) -> list[AnalysedObject]:
+    def _objects(self, request: ContextRequest, frame: FrameInfo,
+                 fov: float) -> tuple[list[AnalysedObject], dict[int, int]]:
+        """Returns the objects and a map from request ids to object ids."""
         objs: list[AnalysedObject] = []
         used_ids: set[int] = set()
+        ids: dict[int, int] = {}
         for i, d in enumerate(request.detections):
             oid = d.id if d.id is not None and d.id not in used_ids else i
             while oid in used_ids:
                 oid += 1000
             used_ids.add(oid)
+            ids.setdefault(d.id if d.id is not None else i, oid)
             bbox = BoundingBox(
                 x1=min(d.bbox.x1, frame.width - 1), y1=min(d.bbox.y1, frame.height - 1),
                 x2=min(d.bbox.x2, frame.width), y2=min(d.bbox.y2, frame.height),
@@ -140,7 +160,7 @@ class RuleBasedContextReasoner(ContextReasoner):
                 id=oid, label=d.label, confidence=d.confidence, bbox=bbox,
                 position=relative_position(bbox, frame, fov), distance=dist,
             ))
-        return objs
+        return objs, ids
 
     # -- relationships ------------------------------------------------------
     def _relationships(self, objs: list[AnalysedObject], frame: FrameInfo) -> list[Relationship]:
@@ -211,15 +231,68 @@ class RuleBasedContextReasoner(ContextReasoner):
         )
 
     # -- seats --------------------------------------------------------------
-    def _seats(self, objs: list[AnalysedObject]) -> list[SeatAssessment]:
+    def _seats(self, objs: list[AnalysedObject],
+               observations: dict[int, list[SeatObservation]] | None = None) -> list[SeatAssessment]:
+        """Seats judged by the trained seat model where it saw them, otherwise by rules.
+        ``observations`` is None when the model did not run."""
         people = [o for o in objs if o.label == "person"]
         belongings = [o for o in objs if o.label in BELONGING_LABELS]
         out: list[SeatAssessment] = []
         for seat in (o for o in objs if o.label in SEAT_LABELS):
-            out.append(self._assess_seat(seat, people, belongings))
-        out.sort(key=lambda s: ({SeatStatus.POTENTIALLY_UNOCCUPIED: 0, SeatStatus.UNCERTAIN: 1,
-                                 SeatStatus.LIKELY_OCCUPIED: 2}[s.status], -s.confidence))
+            seen = (observations or {}).get(seat.id)
+            if seen:
+                out.append(self._trained_seat(seat, seen, people))
+                continue
+            assessment = self._assess_seat(seat, people, belongings)
+            if observations is not None:
+                assessment.evidence.insert(1, "the seat-occupancy model did not find this seat, "
+                                              "so geometric rules were used")
+            out.append(assessment)
+        out.sort(key=lambda s: (STATUS_ORDER[s.status], -s.confidence))
         return out
+
+    def _trained_seat(self, seat: AnalysedObject, seen: list[SeatObservation],
+                      people: list[AnalysedObject]) -> SeatAssessment:
+        seen = sorted(seen, key=lambda o: o.confidence, reverse=True)
+        verdict = seen[0]
+        if seat.label in MULTI_SEAT_LABELS:
+            # One free place on a sofa or bench is enough.
+            verdict = next((o for o in seen if o.occupancy == "unoccupied"), None) \
+                or next((o for o in seen if o.occupancy == "with_object"), seen[0])
+        status = TRAINED_STATUS[verdict.occupancy]
+        conf = min(verdict.confidence, 0.95)
+        noun = "a place on the " + seat.label if seat.label in MULTI_SEAT_LABELS else "the " + seat.label
+        evidence = [
+            f"{seat.label} detected with confidence {seat.confidence:.2f}",
+            f"trained seat-occupancy model: {noun} is {verdict.occupancy.replace('_', ' ')} "
+            f"(confidence {verdict.confidence:.2f})",
+        ]
+        if len(seen) > 1:
+            evidence.append("the model's other verdicts here: " + ", ".join(
+                f"{o.occupancy.replace('_', ' ')} ({o.confidence:.2f})" for o in seen if o is not verdict))
+        if status == SeatStatus.POTENTIALLY_UNOCCUPIED:
+            sitter = next((p for p in people if self._sits_on(p, seat)), None)
+            if sitter is not None:
+                status, conf = SeatStatus.UNCERTAIN, conf * 0.5
+                evidence.append(f"but a person's box covers much of the {seat.label}, so someone may be sitting there")
+            elif verdict.confidence < TRAINED_FREE_MIN_CONF:
+                status, conf = SeatStatus.UNCERTAIN, conf * 0.8
+                evidence.append("the model is not confident that it is free")
+            evidence.append("a person or object hidden from the camera cannot be ruled out")
+        elif status == SeatStatus.HAS_OBJECT:
+            evidence.append("something is on it; it may be in use or reserved")
+        return SeatAssessment(
+            detection_id=seat.id, label=seat.label, status=status, confidence=round(conf, 2),
+            evidence=evidence, position=seat.position, source="trained_model",
+        )
+
+    @staticmethod
+    def _sits_on(person: AnalysedObject, seat: AnalysedObject) -> bool:
+        pb, sb = person.bbox, seat.bbox
+        cover = intersection_area(pb, sb) / max(sb.area, 1e-6)
+        if seat.label in MULTI_SEAT_LABELS:
+            return False  # the model judged the free place itself
+        return cover >= OCCUPY_SEAT_COVER and sb.x1 <= pb.centre[0] <= sb.x2 and pb.y2 >= sb.y1 + 0.3 * sb.height
 
     def _assess_seat(self, seat: AnalysedObject, people: list[AnalysedObject],
                      belongings: list[AnalysedObject]) -> SeatAssessment:
@@ -358,7 +431,7 @@ class RuleBasedContextReasoner(ContextReasoner):
             return [], Guidance(
                 message="I can't see a chair, sofa or bench in this view.",
                 confidence=0.4,
-                evidence=["no seat-class detections (chair, couch, bench)"],
+                evidence=["no seat-class detections (chair, couch, bench, or the seat-occupancy model)"],
             )
         best = seats[0]
         obj = by_id[best.detection_id]
@@ -366,6 +439,8 @@ class RuleBasedContextReasoner(ContextReasoner):
             msg = f"A {obj.label} that may be free is {self._where(obj)}. Check by touch before sitting."
         elif best.status == SeatStatus.UNCERTAIN:
             msg = f"There is a {obj.label} {self._where(obj)}, but I can't tell if it is free."
+        elif best.status == SeatStatus.HAS_OBJECT:
+            msg = f"There is a {obj.label} {self._where(obj)}, but something is on it."
         else:
             msg = f"The {obj.label}s I can see appear to be occupied." if len(seats) > 1 else \
                 f"The {obj.label} {self._where(obj)} appears to be occupied."

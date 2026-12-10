@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
+import '../../core/l10n/l10n.dart';
 import '../../app/theme.dart';
 import '../../core/app_dependencies.dart';
 import '../../core/backend_monitor.dart';
@@ -7,7 +8,6 @@ import '../../core/config/settings_controller.dart';
 import '../../core/feedback/speech_output.dart';
 import '../../shared/widgets/app_scaffold.dart';
 import '../../shared/widgets/labelled_button.dart';
-import '../../shared/widgets/result_widgets.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -57,6 +57,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await deps.guidance.announce(msg, remember: false);
   }
 
+  /// Loads the on-device models before switching, so a phone that cannot run
+  /// them stays on the server.
+  Future<void> _setOffline(bool on) async {
+    final deps = AppScope.of(context);
+    if (on) {
+      try {
+        await deps.onDevice.load();
+      } catch (e) {
+        debugPrint('On-device models failed to load: $e');
+        await deps.guidance.announce('Offline mode is not available on this phone.', remember: false);
+        return;
+      }
+    }
+    await deps.settings.update(deps.settings.value.copyWith(offlineMode: on));
+    await deps.guidance.announce(
+      on ? 'Offline mode on. Smart Scan runs on this phone.' : 'Offline mode off. Smart Scan uses the server.',
+      remember: false,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = AppScope.of(context).settings;
@@ -68,6 +88,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
         return AppScaffold(
           title: 'Settings',
           children: [
+            const SectionHeading('Language'),
+            // Opens as a short list right under the field rather than over
+            // the whole screen.
+            DropdownMenu<AppLanguage>(
+              key: const Key('language-dropdown'),
+              initialSelection: s.language,
+              expandedInsets: EdgeInsets.zero,
+              requestFocusOnTap: false,
+              enableSearch: false,
+              label: const Text('Language'),
+              leadingIcon: const Icon(Icons.language),
+              textStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+              menuStyle: MenuStyle(
+                shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 6)),
+                elevation: const WidgetStatePropertyAll(6),
+              ),
+              dropdownMenuEntries: [
+                for (final l in AppLanguage.values)
+                  DropdownMenuEntry(
+                    value: l,
+                    label: l.nativeName,
+                    trailingIcon: l == s.language ? const Icon(Icons.check_rounded) : null,
+                    style: MenuItemButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52),
+                      textStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+              ],
+              onSelected: (v) {
+                if (v == null || v == s.language) return;
+                set(s.copyWith(language: v));
+                AppScope.of(context).guidance.announce('Language: ${v.nativeName}.', remember: false);
+              },
+            ),
             const SectionHeading('Appearance'),
             const Text('Screen size', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
@@ -126,12 +181,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
             const SectionHeading('Server'),
+            SwitchListTile(
+              key: const Key('offline-switch'),
+              title: const Text('Offline mode', style: TextStyle(fontSize: 18)),
+              value: s.offlineMode,
+              onChanged: _setOffline,
+            ),
             TextField(
               key: const Key('backend-url-field'),
               controller: _url,
               keyboardType: TextInputType.url,
               style: const TextStyle(fontSize: 18),
-              decoration: const InputDecoration(labelText: 'SmartSight server address'),
+              decoration: InputDecoration(labelText: context.tr('SmartSight server address')),
             ),
             const SizedBox(height: 8),
             LabelledButton(
@@ -152,6 +213,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
               subtitle: const Text('Speak guidance and replies. You can also say "voice on" or "voice off".'),
               value: s.voiceEnabled,
               onChanged: (v) => AppScope.of(context).setVoiceEnabled(v),
+            ),
+            SwitchListTile(
+              key: const Key('follow-up-switch'),
+              title: const Text('Listen for my answer', style: TextStyle(fontSize: 18)),
+              subtitle: const Text('When SmartSight asks a question, it listens for your answer after a chime.'),
+              value: s.listenForAnswers,
+              onChanged: (v) => set(s.copyWith(listenForAnswers: v)),
+            ),
+            SwitchListTile(
+              key: const Key('smart-understanding-switch'),
+              title: const Text('Smarter understanding (AI model)', style: TextStyle(fontSize: 18)),
+              subtitle: const Text('Understands more ways of asking. Needs the server.'),
+              value: s.smartUnderstanding,
+              onChanged: (v) => set(s.copyWith(smartUnderstanding: v)),
             ),
             _SliderTile(
               label: 'Speech rate',
@@ -189,7 +264,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SectionHeading('Scanning'),
             _SliderTile(
-              label: 'Continuous guidance: photo every',
+              label: 'Continuous guidance: update details every',
               value: s.scanIntervalSeconds.toDouble(),
               min: 2,
               max: 10,
@@ -215,14 +290,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               valueText: '${s.cameraFovDegrees.round()} degrees',
               onChanged: (v) => set(s.copyWith(cameraFovDegrees: v.roundToDouble())),
             ),
-            const SectionHeading('About'),
-            const ProvenanceNote([
-              'Object detection: pretrained YOLOv8 (COCO, 80 object types), running on your SmartSight server.',
-              'Scene guidance, seat assessment and request understanding: rule-based (not trained models).',
-              'Distances: approximate estimates from typical object sizes.',
-              'Photos are sent to your server only when you analyse; nothing is uploaded elsewhere.',
-              kSafetyNote,
-            ]),
           ],
         );
       },
@@ -252,14 +319,14 @@ class _SliderTile extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('$label: $valueText', style: const TextStyle(fontSize: 18)),
+            Text('${context.tr(label)}: ${context.tr(valueText)}', style: const TextStyle(fontSize: 18)),
             Slider(
               value: value.clamp(min, max),
               min: min,
               max: max,
               divisions: divisions,
-              label: valueText,
-              semanticFormatterCallback: (_) => valueText,
+              label: context.tr(valueText),
+              semanticFormatterCallback: (_) => context.tr(valueText),
               onChanged: onChanged,
             ),
           ],
@@ -283,7 +350,7 @@ class _PaletteOption extends StatelessWidget {
       inMutuallyExclusiveGroup: true,
       checked: selected,
       button: true,
-      label: '${palette.title}. ${palette.description}',
+      label: '${context.tr(palette.title)}. ${context.tr(palette.description)}',
       excludeSemantics: true,
       child: Card(
         key: Key('palette-${palette.name}'),
@@ -364,7 +431,7 @@ class _SizeOption extends StatelessWidget {
       inMutuallyExclusiveGroup: true,
       checked: selected,
       button: true,
-      label: 'Screen size ${size.title}. ${size.description}',
+      label: '${context.tr('Screen size')} ${context.tr(size.title)}. ${context.tr(size.description)}',
       excludeSemantics: true,
       child: Material(
         key: Key('size-${size.name}'),

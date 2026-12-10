@@ -23,7 +23,23 @@ CASES = [
     ("blah blah", "UNSUPPORTED", None, None),
     ("go home", "UNSUPPORTED", None, None),
     ("pause scanning", "UNSUPPORTED", None, None),
+    # Everyday phrasings
+    ("where is the toilet", "RESOLVED", "read_signs", "toilet"),
+    ("where's the bathroom please", "RESOLVED", "read_signs", None),
+    ("read that sign", "RESOLVED", "read_signs", None),
+    ("what does it say", "RESOLVED", "read_signs", None),
+    ("is anyone sitting here", "RESOLVED", "find_seat", None),
+    ("is this seat free", "RESOLVED", "find_seat", None),
+    ("what am I looking at", "RESOLVED", "describe_surroundings", None),
+    ("is the path clear", "RESOLVED", "describe_surroundings", None),
+    ("how do I leave", "RESOLVED", "find_exit", None),
 ]
+
+
+def test_toilet_request_looks_for_toilet_signs(client):
+    body = client.post("/api/v1/intent/resolve", json={"text": "where is the toilet"}).json()
+    assert body["message"] == "Looking for toilet signs."
+    assert "toilet_means_signs" in body["matched_rules"]
 
 
 @pytest.mark.parametrize("text,status,intent,label", CASES)

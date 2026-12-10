@@ -3,6 +3,8 @@ from __future__ import annotations
 from datetime import datetime
 from enum import Enum
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from app.schemas.common import BoundingBox, ComponentInfo, DistanceEstimate, FrameInfo, RelativePosition
@@ -11,6 +13,8 @@ from app.schemas.common import BoundingBox, ComponentInfo, DistanceEstimate, Fra
 class SignKind(str, Enum):
     EXIT_SIGN = "exit_sign"
     DOOR = "door"
+    RESTROOM_SIGN = "restroom_sign"
+    SIGN = "sign"  # a board with readable text
 
 
 class SignCandidate(BaseModel):
@@ -22,6 +26,9 @@ class SignCandidate(BaseModel):
     distance: DistanceEstimate | None = None
     evidence: list[str]
     sign_colour: str | None = None
+    text: str | None = Field(None, description="Words read on the sign or door.")
+    restroom: Literal["men", "women", "men_and_women"] | None = Field(
+        None, description="Whose toilet a toilet sign is for, when the symbol or words say so.")
 
 
 class SignsResponse(BaseModel):
@@ -30,5 +37,6 @@ class SignsResponse(BaseModel):
     candidates: list[SignCandidate]
     message: str
     detector: ComponentInfo
+    text_reader: ComponentInfo | None = None
     processing_ms: float
     notes: list[str]

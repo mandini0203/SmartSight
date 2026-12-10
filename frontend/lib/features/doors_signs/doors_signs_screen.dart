@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
+import '../../core/l10n/l10n.dart';
 import '../../core/api/models.dart';
 import '../../core/camera/frame_source.dart';
 import '../../core/feedback/haptics.dart';
@@ -21,50 +22,72 @@ class DoorsSignsScreen extends StatefulWidget {
 class _DoorsSignsScreenState extends State<DoorsSignsScreen> with AnalysisScreenMixin {
   ScanResult? _result;
   DateTime? _resultAt;
+  final _overlay = ValueNotifier<FrameOverlay?>(null);
 
   @override
   String get analysisOwner => 'doors-signs';
   @override
   bool get autostart => widget.autostart;
+  @override
+  bool get live => true;
+
+  @override
+  void dispose() {
+    _overlay.dispose();
+    super.dispose();
+  }
 
   @override
   Future<GuidanceOutcome> analyseFrame(CapturedFrame frame) async {
     final r = await deps.api.scan(frame.jpeg,
         task: 'find_exit', frameId: frame.id, fovDegrees: deps.settings.value.cameraFovDegrees);
+    final signs = r.signs;
+    final candidates = signs?.candidates ?? const <SignCandidate>[];
     if (mounted) {
-      setState(() {
-        _result = r;
-        _resultAt = frame.capturedAt;
-      });
+      final running = deps.guidance.liveRunning;
+      _overlay.value = FrameOverlay(
+        frame,
+        [
+          if (signs != null)
+            for (final (i, c) in candidates.indexed)
+              OverlayBox(
+                BoundingBox(c.bboxPx.x1 / signs.frame.width, c.bboxPx.y1 / signs.frame.height,
+                    c.bboxPx.x2 / signs.frame.width, c.bboxPx.y2 / signs.frame.height),
+                c.kindLabel,
+                highlight: i == 0,
+              ),
+        ],
+        maxAge: running ? FrameOverlay.liveAge : FrameOverlay.photoAge,
+      );
+      // The written result follows once a second; boxes follow every frame.
+      final last = _resultAt;
+      if (!running || last == null || frame.capturedAt.difference(last) >= const Duration(seconds: 1)) {
+        setState(() {
+          _result = r;
+          _resultAt = frame.capturedAt;
+        });
+      }
     }
-    final found = r.signs?.candidates.isNotEmpty ?? false;
-    return GuidanceOutcome(r.context.guidance.message, cue: found ? HapticCue.found : HapticCue.success);
+    final name = candidates.isEmpty ? null : 'Possible ${candidates.first.kindLabel.toLowerCase()}';
+    return GuidanceOutcome(
+      r.context.guidance.message,
+      cue: name != null ? HapticCue.found : HapticCue.success,
+      key: name ?? 'nothing',
+      shortMessage: name,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final signs = _result?.signs;
     final candidates = signs?.candidates ?? const <SignCandidate>[];
-    final frame = signs?.frame;
     return AppScaffold(
       title: 'Doors and Signs',
       children: [
-        const Text('Hold the phone upright and turn slowly. Exit signs are often high on walls or above doors.',
-            style: TextStyle(fontSize: 18)),
-        const SizedBox(height: 12),
         CameraPanel(
-          overlay: [
-            if (frame != null)
-              for (final (i, c) in candidates.indexed)
-                OverlayBox(
-                  BoundingBox(c.bboxPx.x1 / frame.width, c.bboxPx.y1 / frame.height, c.bboxPx.x2 / frame.width,
-                      c.bboxPx.y2 / frame.height),
-                  c.kindLabel,
-                  highlight: i == 0,
-                ),
-          ],
+          overlay: _overlay,
         ),
-        const GuidanceControls(captureLabel: 'Look for exits now'),
+        const GuidanceControls(captureLabel: 'Read signs now'),
         const SectionHeading('Result'),
         GuidanceCard(
           message: _result?.context.guidance.message,
@@ -74,19 +97,20 @@ class _DoorsSignsScreenState extends State<DoorsSignsScreen> with AnalysisScreen
         ),
         if (_result != null && lastError == null) ...[
           SectionHeading('Candidates (${candidates.length})'),
-          if (candidates.isEmpty) const Text('No exit signs or doors detected.', style: TextStyle(fontSize: 18)),
+          if (candidates.isEmpty)
+            const Text('No exits, doors, toilet signs or writing found.', style: TextStyle(fontSize: 18)),
           for (final c in candidates)
             EvidenceTile(
               title: '${c.kindLabel} · ${(c.confidence * 100).round()}%',
-              subtitle: [c.position.description, if (c.distance != null) c.distance!.label].join('\n'),
+              subtitle: [
+                if (c.text != null) 'Reads: "${c.text}"',
+                c.position.description,
+                if (c.distance != null) c.distance!.label,
+              ].join('\n'),
               evidence: c.evidence,
             ),
-          ProvenanceNote([
-            if (signs != null) 'Door/sign detector: ${signs.detector.description}',
-            'Candidates can be missed or wrong. Confirm before relying on them.',
-          ]),
+          const ProvenanceNote(['Candidates can be missed or wrong. Confirm before relying on them.']),
         ],
-        const ProvenanceNote([kSafetyNote]),
       ],
     );
   }

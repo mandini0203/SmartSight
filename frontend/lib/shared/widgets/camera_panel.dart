@@ -1,5 +1,9 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' hide Text;
+
+import '../../core/l10n/l10n.dart';
 import '../../app/theme.dart';
 import '../../core/api/models.dart';
 import '../../core/app_dependencies.dart';
@@ -14,19 +18,40 @@ class OverlayBox {
   final bool highlight;
 }
 
+/// The boxes found in one frame. They are only shown while the camera still
+/// shows that frame's view.
+class FrameOverlay {
+  const FrameOverlay(this.frame, this.boxes, {required this.maxAge});
+
+  /// How long boxes may stay: briefly for live detection, which replaces them
+  /// several times a second, and a little longer after a single photo.
+  static const liveAge = Duration(milliseconds: 1200);
+  static const photoAge = Duration(seconds: 3);
+
+  final CapturedFrame frame;
+  final List<OverlayBox> boxes;
+  final Duration maxAge;
+
+  bool isCurrent(FrameSource source) =>
+      DateTime.now().difference(frame.capturedAt) <= maxAge &&
+      frame.zoom == source.zoom &&
+      !source.viewChangedSince(frame);
+}
+
 /// Live camera preview with permission handling, error states, optional
 /// tap-to-select and an overlay of the last analysed result.
 class CameraPanel extends StatefulWidget {
   const CameraPanel({
     super.key,
-    this.overlay = const [],
+    this.overlay,
     this.onTapNormalised,
     this.tapHint,
     this.maxHeightFraction = 0.5,
     this.floating,
   });
 
-  final List<OverlayBox> overlay;
+  /// Repaints only the boxes, not the screen around the preview.
+  final ValueListenable<FrameOverlay?>? overlay;
 
   /// Controls floating along the bottom of the preview, like the mode
   /// switcher in a phone camera app (e.g. task choices). Shown above the
@@ -40,7 +65,11 @@ class CameraPanel extends StatefulWidget {
   State<CameraPanel> createState() => _CameraPanelState();
 }
 
-class _CameraPanelState extends State<CameraPanel> {
+class _CameraPanelState extends State<CameraPanel> with AutomaticKeepAliveClientMixin {
+  /// Scrolling down to the results must not close the camera.
+  @override
+  bool get wantKeepAlive => true;
+
   late FrameSource _frames;
   PermissionResult? _permission;
   Offset? _tapPoint;
@@ -70,12 +99,14 @@ class _CameraPanelState extends State<CameraPanel> {
 
   @override
   void dispose() {
-    if (_leased) _frames.releaseLease();
+    // Not during teardown: other widgets may be listening to the camera.
+    if (_leased) scheduleMicrotask(_frames.releaseLease);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final deps = AppScope.of(context);
     // Bigger text sizes leave a little more room for the controls below.
     final sizeFactor = switch (DisplaySize.of(context)) {
@@ -127,8 +158,8 @@ class _CameraPanelState extends State<CameraPanel> {
               borderRadius: BorderRadius.circular(24),
               child: Stack(fit: StackFit.expand, children: [
                 Semantics(
-                  label: 'Camera view',
-                  hint: widget.tapHint,
+                  label: context.tr('Camera view'),
+                  hint: widget.tapHint == null ? null : context.tr(widget.tapHint!),
                   image: true,
                   child: FittedBox(
                     fit: BoxFit.cover,
@@ -149,9 +180,13 @@ class _CameraPanelState extends State<CameraPanel> {
                               },
                         child: Stack(fit: StackFit.expand, children: [
                           f.buildPreview(),
-                          CustomPaint(
-                              painter: _OverlayPainter(widget.overlay, _tapPoint, Theme.of(context).colorScheme,
-                                  scale: 1 / fitScale)),
+                          _BoxLayer(
+                            overlay: widget.overlay,
+                            frames: f,
+                            tap: _tapPoint,
+                            scale: 1 / fitScale,
+                            previewRatio: ratio,
+                          ),
                         ]),
                       ),
                     ),
@@ -205,12 +240,97 @@ class _CameraPanelState extends State<CameraPanel> {
   }
 }
 
+/// Draws the current boxes and removes them as soon as they are outdated.
+class _BoxLayer extends StatefulWidget {
+  const _BoxLayer({
+    required this.overlay,
+    required this.frames,
+    required this.tap,
+    required this.scale,
+    required this.previewRatio,
+  });
+
+  final ValueListenable<FrameOverlay?>? overlay;
+  final FrameSource frames;
+  final Offset? tap;
+  final double scale;
+  final double previewRatio;
+
+  @override
+  State<_BoxLayer> createState() => _BoxLayerState();
+}
+
+class _BoxLayerState extends State<_BoxLayer> {
+  Timer? _check;
+  FrameOverlay? _shown;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.overlay?.addListener(_update);
+    _shown = _current();
+    _watch();
+  }
+
+  @override
+  void didUpdateWidget(_BoxLayer old) {
+    super.didUpdateWidget(old);
+    if (old.overlay == widget.overlay) return;
+    old.overlay?.removeListener(_update);
+    widget.overlay?.addListener(_update);
+    _shown = _current();
+    _watch();
+  }
+
+  @override
+  void dispose() {
+    widget.overlay?.removeListener(_update);
+    _check?.cancel();
+    super.dispose();
+  }
+
+  FrameOverlay? _current() {
+    final o = widget.overlay?.value;
+    return o != null && o.boxes.isNotEmpty && o.isCurrent(widget.frames) ? o : null;
+  }
+
+  void _update() {
+    final next = _current();
+    if (!identical(next, _shown)) setState(() => _shown = next);
+    _watch();
+  }
+
+  /// Checks for outdated boxes only while some are shown.
+  void _watch() {
+    if (_shown == null) {
+      _check?.cancel();
+      _check = null;
+    } else {
+      _check ??= Timer.periodic(const Duration(milliseconds: 66), (_) => _update());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+        child: CustomPaint(
+          painter: _OverlayPainter(
+            _shown?.boxes ?? const [],
+            widget.tap,
+            scale: widget.scale,
+            // Frames and preview share the picture's height but may be
+            // cropped to different widths.
+            stretchX: (_shown?.frame.aspectRatio ?? widget.previewRatio) / widget.previewRatio,
+          ),
+        ),
+      );
+}
+
 class _OverlayPainter extends CustomPainter {
-  _OverlayPainter(this.boxes, this.tap, this.scheme, {this.scale = 1});
+  _OverlayPainter(this.boxes, this.tap, {this.scale = 1, this.stretchX = 1});
 
   final List<OverlayBox> boxes;
   final Offset? tap;
-  final ColorScheme scheme;
+  final double stretchX;
 
   /// Multiplies line widths and text so they look the same on screen
   /// whatever the preview is scaled by.
@@ -218,9 +338,9 @@ class _OverlayPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    double x(double v) => (0.5 + (v - 0.5) * stretchX) * size.width;
     for (final b in boxes) {
-      final r = Rect.fromLTRB(b.box.x1 * size.width, b.box.y1 * size.height, b.box.x2 * size.width,
-          b.box.y2 * size.height);
+      final r = Rect.fromLTRB(x(b.box.x1), b.box.y1 * size.height, x(b.box.x2), b.box.y2 * size.height);
       // Okabe–Ito yellow and sky blue: distinct for colour-blind users; the
       // target also has a thicker outline.
       final colour = b.highlight ? Palette.yellow : Palette.skyBlue;
@@ -230,7 +350,7 @@ class _OverlayPainter extends CustomPainter {
         ..color = colour);
       final tp = TextPainter(
         text: TextSpan(
-          text: ' ${b.label} ',
+          text: ' ${L10n.tr(b.label)} ',
           style: TextStyle(color: Colors.black, fontSize: 16 * scale, fontWeight: FontWeight.bold),
         ),
         textDirection: TextDirection.ltr,
@@ -253,5 +373,6 @@ class _OverlayPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_OverlayPainter old) => old.boxes != boxes || old.tap != tap || old.scale != scale;
+  bool shouldRepaint(_OverlayPainter old) => 
+      old.boxes != boxes || old.tap != tap || old.scale != scale || old.stretchX != stretchX;
 }

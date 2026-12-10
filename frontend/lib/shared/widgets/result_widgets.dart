@@ -1,7 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
+import '../../core/l10n/l10n.dart';
 import '../../core/api/models.dart';
 import '../../core/app_dependencies.dart';
 
@@ -72,7 +73,9 @@ class _GuidanceCardState extends State<GuidanceCard> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Semantics(
-              liveRegion: !stale,
+              // Live detection speaks for itself; the card changes too often
+              // to be read out as well.
+              liveRegion: !stale && !AppScope.of(context).guidance.liveRunning,
               child: Text(
                 widget.message!,
                 style: TextStyle(
@@ -153,6 +156,3 @@ class ProvenanceNote extends StatelessWidget {
         child: Text(lines.join('\n'), style: Theme.of(context).textTheme.bodyMedium),
       );
 }
-
-const kSafetyNote = 'SmartSight gives assistive information and can be wrong. '
-    'It does not replace your cane, guide dog or other mobility aid.';

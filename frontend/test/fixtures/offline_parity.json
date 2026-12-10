@@ -1,0 +1,946 @@
+[
+ {
+  "name": "empty view",
+  "task": "describe_surroundings",
+  "target": null,
+  "fov": 66,
+  "width": 1000,
+  "height": 800,
+  "boxes": [],
+  "seat_boxes": [],
+  "expected": {
+   "labels": [],
+   "message": "I did not detect any recognisable objects. Try pointing the camera at a different area.",
+   "details": [],
+   "relevant": [],
+   "seats": [],
+   "clocks": [],
+   "distances": []
+  }
+ },
+ {
+  "name": "street",
+  "task": "describe_surroundings",
+  "target": null,
+  "fov": 66,
+  "width": 1000,
+  "height": 800,
+  "boxes": [
+   [
+    "person",
+    0.91,
+    100,
+    150,
+    260,
+    700
+   ],
+   [
+    "person",
+    0.85,
+    300,
+    160,
+    420,
+    690
+   ],
+   [
+    "bus",
+    0.88,
+    500,
+    100,
+    990,
+    600
+   ],
+   [
+    "bicycle",
+    0.6,
+    20,
+    500,
+    200,
+    790
+   ]
+  ],
+  "seat_boxes": [],
+  "expected": {
+   "labels": [
+    "person",
+    "person",
+    "bus",
+    "bicycle"
+   ],
+   "message": "I can see 2 people, a bicycle and a bus. The most prominent is a bus slightly to your right, at 1 o'clock, about 5 metres away.",
+   "details": [
+    "bus: slightly to your right, at 1 o'clock, about 5 metres away",
+    "person: on your left, at 11 o'clock, about 2.5 metres away",
+    "person: slightly to your left, at 12 o'clock, about 2.5 metres away",
+    "bicycle: on your left, at 11 o'clock, about 2.5 metres away"
+   ],
+   "relevant": [
+    2,
+    0,
+    1,
+    3
+   ],
+   "seats": [],
+   "clocks": [
+    "11 o'clock",
+    "12 o'clock",
+    "1 o'clock",
+    "11 o'clock"
+   ],
+   "distances": [
+    2.38,
+    2.47,
+    4.62,
+    2.65
+   ]
+  }
+ },
+ {
+  "name": "many kinds",
+  "task": "describe_surroundings",
+  "target": null,
+  "fov": 40,
+  "width": 1000,
+  "height": 800,
+  "boxes": [
+   [
+    "cup",
+    0.7,
+    100,
+    300,
+    150,
+    360
+   ],
+   [
+    "bottle",
+    0.6,
+    200,
+    250,
+    240,
+    360
+   ],
+   [
+    "laptop",
+    0.8,
+    300,
+    250,
+    600,
+    450
+   ],
+   [
+    "book",
+    0.5,
+    620,
+    330,
+    700,
+    360
+   ],
+   [
+    "mouse",
+    0.55,
+    710,
+    340,
+    740,
+    360
+   ],
+   [
+    "keyboard",
+    0.5,
+    320,
+    460,
+    600,
+    500
+   ],
+   [
+    "dining table",
+    0.75,
+    50,
+    350,
+    950,
+    790
+   ]
+  ],
+  "seat_boxes": [],
+  "expected": {
+   "labels": [
+    "cup",
+    "bottle",
+    "laptop",
+    "book",
+    "mouse",
+    "keyboard",
+    "dining table"
+   ],
+   "message": "I can see a book, a bottle, a cup, a dining table and a keyboard, and 2 other kinds of object. The most prominent is a dining table straight ahead, at 12 o'clock, about 2.5 metres away.",
+   "details": [
+    "dining table: straight ahead, at 12 o'clock, about 2.5 metres away",
+    "laptop: straight ahead, at 12 o'clock, about 1.5 metres away",
+    "keyboard: straight ahead, at 12 o'clock",
+    "bottle: slightly to your left, at 12 o'clock, about 3 metres away",
+    "cup: on your left, at 11 o'clock, about 2.5 metres away"
+   ],
+   "relevant": [
+    6,
+    2,
+    5,
+    1,
+    0
+   ],
+   "seats": [],
+   "clocks": [
+    "11 o'clock",
+    "12 o'clock",
+    "12 o'clock",
+    "12 o'clock",
+    "12 o'clock",
+    "12 o'clock",
+    "12 o'clock"
+   ],
+   "distances": [
+    2.29,
+    3.12,
+    1.51,
+    null,
+    null,
+    null,
+    2.34
+   ]
+  }
+ },
+ {
+  "name": "phone on table",
+  "task": "find_object",
+  "target": "cell phone",
+  "fov": 66,
+  "width": 1000,
+  "height": 800,
+  "boxes": [
+   [
+    "dining table",
+    0.8,
+    100,
+    400,
+    900,
+    790
+   ],
+   [
+    "cell phone",
+    0.77,
+    600,
+    380,
+    680,
+    430
+   ],
+   [
+    "cell phone",
+    0.41,
+    50,
+    100,
+    90,
+    160
+   ]
+  ],
+  "seat_boxes": [],
+  "expected": {
+   "labels": [
+    "dining table",
+    "cell phone",
+    "cell phone"
+   ],
+   "message": "Cell phone slightly to your right, at 12 o'clock, possibly on the dining table. I see 2 in total.",
+   "details": [
+    "cell phone (77%): slightly to your right, at 12 o'clock",
+    "cell phone (41%): on your left, at 11 o'clock"
+   ],
+   "relevant": [
+    1,
+    2
+   ],
+   "seats": [],
+   "clocks": [
+    "12 o'clock",
+    "12 o'clock",
+    "11 o'clock"
+   ],
+   "distances": [
+    1.48,
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "name": "missing object",
+  "task": "find_object",
+  "target": "cup",
+  "fov": 66,
+  "width": 1000,
+  "height": 800,
+  "boxes": [
+   [
+    "chair",
+    0.8,
+    100,
+    300,
+    300,
+    700
+   ]
+  ],
+  "seat_boxes": [],
+  "expected": {
+   "labels": [
+    "chair"
+   ],
+   "message": "I can't see a cup in this view. Move the camera slowly and try again.",
+   "details": [],
+   "relevant": [],
+   "seats": [
+    [
+     0,
+     "chair",
+     "POTENTIALLY_UNOCCUPIED",
+     0.6,
+     "rules"
+    ]
+   ],
+   "clocks": [
+    "11 o'clock"
+   ],
+   "distances": [
+    1.73
+   ]
+  }
+ },
+ {
+  "name": "unknown object",
+  "task": "find_object",
+  "target": "keys",
+  "fov": 66,
+  "width": 1000,
+  "height": 800,
+  "boxes": [],
+  "seat_boxes": [],
+  "expected": {
+   "labels": [],
+   "message": "The current detector cannot recognise a keys.",
+   "details": [],
+   "relevant": [],
+   "seats": [],
+   "clocks": [],
+   "distances": []
+  }
+ },
+ {
+  "name": "free chair (model)",
+  "task": "find_seat",
+  "target": null,
+  "fov": 66,
+  "width": 1000,
+  "height": 800,
+  "boxes": [
+   [
+    "chair",
+    0.82,
+    600,
+    400,
+    800,
+    700
+   ]
+  ],
+  "seat_boxes": [
+   [
+    "unoccupied",
+    0.88,
+    595,
+    390,
+    805,
+    705
+   ]
+  ],
+  "expected": {
+   "labels": [
+    "chair"
+   ],
+   "message": "A chair that may be free is slightly to your right, at 12 o'clock, about 2.5 metres away. Check by touch before sitting.",
+   "details": [
+    "chair: POTENTIALLY_UNOCCUPIED (0.88)"
+   ],
+   "relevant": [
+    0
+   ],
+   "seats": [
+    [
+     0,
+     "chair",
+     "POTENTIALLY_UNOCCUPIED",
+     0.88,
+     "trained_model"
+    ]
+   ],
+   "clocks": [
+    "12 o'clock"
+   ],
+   "distances": [
+    2.31
+   ]
+  }
+ },
+ {
+  "name": "occupied chair (model)",
+  "task": "find_seat",
+  "target": null,
+  "fov": 66,
+  "width": 1000,
+  "height": 800,
+  "boxes": [
+   [
+    "chair",
+    0.8,
+    400,
+    450,
+    600,
+    750
+   ],
+   [
+    "person",
+    0.9,
+    410,
+    150,
+    590,
+    740
+   ]
+  ],
+  "seat_boxes": [
+   [
+    "occupied",
+    0.9,
+    390,
+    140,
+    610,
+    760
+   ]
+  ],
+  "expected": {
+   "labels": [
+    "chair",
+    "person"
+   ],
+   "message": "The chair straight ahead, at 12 o'clock, about 2.5 metres away appears to be occupied.",
+   "details": [
+    "chair: LIKELY_OCCUPIED (0.90)"
+   ],
+   "relevant": [
+    0
+   ],
+   "seats": [
+    [
+     0,
+     "chair",
+     "LIKELY_OCCUPIED",
+     0.9,
+     "trained_model"
+    ]
+   ],
+   "clocks": [
+    "12 o'clock",
+    "12 o'clock"
+   ],
+   "distances": [
+    2.31,
+    2.22
+   ]
+  }
+ },
+ {
+  "name": "bag on chair (model)",
+  "task": "find_seat",
+  "target": null,
+  "fov": 50,
+  "width": 1000,
+  "height": 800,
+  "boxes": [
+   [
+    "chair",
+    0.8,
+    100,
+    400,
+    300,
+    700
+   ]
+  ],
+  "seat_boxes": [
+   [
+    "with_object",
+    0.7,
+    95,
+    395,
+    305,
+    705
+   ]
+  ],
+  "expected": {
+   "labels": [
+    "chair"
+   ],
+   "message": "There is a chair slightly to your left, at 11 o'clock, about 3 metres away, but something is on it.",
+   "details": [
+    "chair: HAS_OBJECT (0.70)"
+   ],
+   "relevant": [
+    0
+   ],
+   "seats": [
+    [
+     0,
+     "chair",
+     "HAS_OBJECT",
+     0.7,
+     "trained_model"
+    ]
+   ],
+   "clocks": [
+    "11 o'clock"
+   ],
+   "distances": [
+    3.22
+   ]
+  }
+ },
+ {
+  "name": "seat only the model sees",
+  "task": "find_seat",
+  "target": null,
+  "fov": 66,
+  "width": 1000,
+  "height": 800,
+  "boxes": [],
+  "seat_boxes": [
+   [
+    "unoccupied",
+    0.66,
+    200,
+    300,
+    400,
+    650
+   ]
+  ],
+  "expected": {
+   "labels": [
+    "seat"
+   ],
+   "message": "A seat that may be free is slightly to your left, at 12 o'clock, about 2 metres away. Check by touch before sitting.",
+   "details": [
+    "seat: POTENTIALLY_UNOCCUPIED (0.66)"
+   ],
+   "relevant": [
+    0
+   ],
+   "seats": [
+    [
+     0,
+     "seat",
+     "POTENTIALLY_UNOCCUPIED",
+     0.66,
+     "trained_model"
+    ]
+   ],
+   "clocks": [
+    "12 o'clock"
+   ],
+   "distances": [
+    1.98
+   ]
+  }
+ },
+ {
+  "name": "model free but person sits",
+  "task": "find_seat",
+  "target": null,
+  "fov": 66,
+  "width": 1000,
+  "height": 800,
+  "boxes": [
+   [
+    "chair",
+    0.8,
+    400,
+    400,
+    600,
+    750
+   ],
+   [
+    "person",
+    0.9,
+    410,
+    200,
+    590,
+    720
+   ]
+  ],
+  "seat_boxes": [
+   [
+    "unoccupied",
+    0.8,
+    400,
+    400,
+    600,
+    750
+   ]
+  ],
+  "expected": {
+   "labels": [
+    "chair",
+    "person"
+   ],
+   "message": "There is a chair straight ahead, at 12 o'clock, about 2 metres away, but I can't tell if it is free.",
+   "details": [
+    "chair: UNCERTAIN (0.40)"
+   ],
+   "relevant": [
+    0
+   ],
+   "seats": [
+    [
+     0,
+     "chair",
+     "UNCERTAIN",
+     0.4,
+     "trained_model"
+    ]
+   ],
+   "clocks": [
+    "12 o'clock",
+    "12 o'clock"
+   ],
+   "distances": [
+    1.98,
+    2.52
+   ]
+  }
+ },
+ {
+  "name": "sofa with one free place",
+  "task": "find_seat",
+  "target": null,
+  "fov": 66,
+  "width": 1000,
+  "height": 800,
+  "boxes": [
+   [
+    "couch",
+    0.8,
+    100,
+    400,
+    900,
+    750
+   ]
+  ],
+  "seat_boxes": [
+   [
+    "occupied",
+    0.9,
+    100,
+    380,
+    400,
+    750
+   ],
+   [
+    "unoccupied",
+    0.7,
+    550,
+    400,
+    900,
+    750
+   ]
+  ],
+  "expected": {
+   "labels": [
+    "couch"
+   ],
+   "message": "A couch that may be free is straight ahead, at 12 o'clock, about 2 metres away. Check by touch before sitting.",
+   "details": [
+    "couch: POTENTIALLY_UNOCCUPIED (0.70)"
+   ],
+   "relevant": [
+    0
+   ],
+   "seats": [
+    [
+     0,
+     "couch",
+     "POTENTIALLY_UNOCCUPIED",
+     0.7,
+     "trained_model"
+    ]
+   ],
+   "clocks": [
+    "12 o'clock"
+   ],
+   "distances": [
+    1.87
+   ]
+  }
+ },
+ {
+  "name": "model missed a chair",
+  "task": "find_seat",
+  "target": null,
+  "fov": 66,
+  "width": 1000,
+  "height": 800,
+  "boxes": [
+   [
+    "chair",
+    0.8,
+    50,
+    400,
+    250,
+    700
+   ],
+   [
+    "chair",
+    0.45,
+    700,
+    400,
+    900,
+    700
+   ],
+   [
+    "backpack",
+    0.6,
+    80,
+    420,
+    200,
+    520
+   ]
+  ],
+  "seat_boxes": [],
+  "expected": {
+   "labels": [
+    "chair",
+    "chair",
+    "backpack"
+   ],
+   "message": "There is a chair on your left, at 11 o'clock, about 2.5 metres away, but I can't tell if it is free.",
+   "details": [
+    "chair: UNCERTAIN (0.40)",
+    "chair: UNCERTAIN (0.18)"
+   ],
+   "relevant": [
+    0,
+    1
+   ],
+   "seats": [
+    [
+     0,
+     "chair",
+     "UNCERTAIN",
+     0.4,
+     "rules"
+    ],
+    [
+     1,
+     "chair",
+     "UNCERTAIN",
+     0.18,
+     "rules"
+    ]
+   ],
+   "clocks": [
+    "11 o'clock",
+    "1 o'clock",
+    "11 o'clock"
+   ],
+   "distances": [
+    2.31,
+    2.31,
+    3.46
+   ]
+  }
+ },
+ {
+  "name": "all occupied",
+  "task": "find_seat",
+  "target": null,
+  "fov": 66,
+  "width": 1000,
+  "height": 800,
+  "boxes": [
+   [
+    "chair",
+    0.8,
+    50,
+    400,
+    250,
+    700
+   ],
+   [
+    "chair",
+    0.8,
+    700,
+    400,
+    900,
+    700
+   ]
+  ],
+  "seat_boxes": [
+   [
+    "occupied",
+    0.9,
+    50,
+    400,
+    250,
+    700
+   ],
+   [
+    "occupied",
+    0.8,
+    700,
+    400,
+    900,
+    700
+   ]
+  ],
+  "expected": {
+   "labels": [
+    "chair",
+    "chair"
+   ],
+   "message": "The chairs I can see appear to be occupied.",
+   "details": [
+    "chair: LIKELY_OCCUPIED (0.90)",
+    "chair: LIKELY_OCCUPIED (0.80)"
+   ],
+   "relevant": [
+    0,
+    1
+   ],
+   "seats": [
+    [
+     0,
+     "chair",
+     "LIKELY_OCCUPIED",
+     0.9,
+     "trained_model"
+    ],
+    [
+     1,
+     "chair",
+     "LIKELY_OCCUPIED",
+     0.8,
+     "trained_model"
+    ]
+   ],
+   "clocks": [
+    "11 o'clock",
+    "1 o'clock"
+   ],
+   "distances": [
+    2.31,
+    2.31
+   ]
+  }
+ },
+ {
+  "name": "no seats",
+  "task": "find_seat",
+  "target": null,
+  "fov": 66,
+  "width": 1000,
+  "height": 800,
+  "boxes": [
+   [
+    "person",
+    0.9,
+    100,
+    100,
+    300,
+    700
+   ]
+  ],
+  "seat_boxes": [],
+  "expected": {
+   "labels": [
+    "person"
+   ],
+   "message": "I can't see a chair, sofa or bench in this view.",
+   "details": [],
+   "relevant": [],
+   "seats": [],
+   "clocks": [
+    "11 o'clock"
+   ],
+   "distances": [
+    2.18
+   ]
+  }
+ },
+ {
+  "name": "describe with free seat",
+  "task": "describe_surroundings",
+  "target": null,
+  "fov": 66,
+  "width": 1000,
+  "height": 800,
+  "boxes": [
+   [
+    "chair",
+    0.8,
+    300,
+    300,
+    500,
+    790
+   ],
+   [
+    "tv",
+    0.7,
+    600,
+    100,
+    900,
+    300
+   ]
+  ],
+  "seat_boxes": [
+   [
+    "unoccupied",
+    0.8,
+    300,
+    300,
+    500,
+    790
+   ]
+  ],
+  "expected": {
+   "labels": [
+    "chair",
+    "tv"
+   ],
+   "message": "I can see a chair and a tv. The most prominent is a chair straight ahead, at 12 o'clock, about 1.5 metres away. A chair may be free.",
+   "details": [
+    "chair: straight ahead, at 12 o'clock, about 1.5 metres away",
+    "tv: slightly to your right, at 1 o'clock, about 2.5 metres away"
+   ],
+   "relevant": [
+    0,
+    1
+   ],
+   "seats": [
+    [
+     0,
+     "chair",
+     "POTENTIALLY_UNOCCUPIED",
+     0.8,
+     "trained_model"
+    ]
+   ],
+   "clocks": [
+    "12 o'clock",
+    "1 o'clock"
+   ],
+   "distances": [
+    1.41,
+    2.5
+   ]
+  }
+ }
+]

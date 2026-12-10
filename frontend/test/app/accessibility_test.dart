@@ -52,12 +52,16 @@ void main() {
     }
   });
 
-  testWidgets('critical actions have text labels, not just icons', (tester) async {
+  testWidgets('icon buttons have spoken labels', (tester) async {
     final handle = tester.ensureSemantics();
     final env = TestEnv();
     await tester.pumpWidget(SmartSightApp(deps: env.deps, initialLocation: '/scan'));
     await tester.pumpAndSettle();
-    for (final label in ['Speak command', 'Repeat', 'Analyse now', 'Start', 'Stop']) {
+    // The camera controls are icons, but screen readers still read their names.
+    await scrollTo(tester, find.byKey(const Key('capture-button')));
+    await Scrollable.ensureVisible(tester.element(find.byKey(const Key('capture-button'))), alignment: 0.5);
+    await tester.pumpAndSettle();
+    for (final label in ['Speak command', 'Repeat', 'Analyse now', 'Start', 'Stop', 'Zoom in', 'Zoom out']) {
       expect(find.bySemanticsLabel(RegExp(label)), findsWidgets, reason: label);
     }
     handle.dispose();

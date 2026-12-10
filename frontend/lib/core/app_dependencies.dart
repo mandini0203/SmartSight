@@ -1,7 +1,12 @@
+import 'dart:typed_data';
+
+import 'package:flutter/services.dart' show MissingPluginException, PlatformException;
 import 'package:flutter/widgets.dart';
 
 import 'actions/command_dispatcher.dart';
 import 'api/api_client.dart';
+import 'api/api_exception.dart';
+import 'api/models.dart';
 import 'auth/account_item_remote.dart';
 import 'auth/auth_controller.dart';
 import 'auth/google_auth.dart';
@@ -9,9 +14,12 @@ import 'auth/token_store.dart';
 import 'backend_monitor.dart';
 import 'camera/frame_source.dart';
 import 'config/settings_controller.dart';
+import 'feedback/earcons.dart';
 import 'feedback/haptics.dart';
 import 'feedback/speech_output.dart';
 import 'guidance/guidance_controller.dart';
+import 'offline/offline_scanner.dart';
+import 'offline/on_device_models.dart';
 import 'permissions/permission_service.dart';
 import 'storage/item_repository.dart';
 import 'voice/command_interpreter.dart';
@@ -31,10 +39,15 @@ class AppDependencies {
     required this.items,
     required TokenStore tokenStore,
     required GoogleAuth googleAuth,
+    OnDeviceModels? onDevice,
+    Earcons? earcons,
     DateTime Function()? clock,
   })  : _apiFactory = apiFactory,
+        onDevice = onDevice ?? PlatformOnDeviceModels(),
+        earcons = earcons ?? PlatformEarcons(),
         speechOutput = SwitchableSpeechOutput(speechOutput, enabled: () => settings.value.voiceEnabled),
         interpreter = CommandInterpreter() {
+    offlineScanner = OfflineScanner(this.onDevice);
     _api = apiFactory(settings.value.backendUrl);
     _apiUrl = settings.value.backendUrl;
     backend = BackendMonitor(() => api);
@@ -60,6 +73,10 @@ class AppDependencies {
   final PermissionService permissions;
   final ItemRepository items;
   final CommandInterpreter interpreter;
+
+  /// The TFLite models inside the app, for offline mode.
+  final OnDeviceModels onDevice;
+  late final OfflineScanner offlineScanner;
   late final BackendMonitor backend;
   late final GuidanceController guidance;
   late final AuthController auth;
@@ -72,10 +89,45 @@ class AppDependencies {
   final ValueNotifier<bool> listening = ValueNotifier(false);
   final ValueNotifier<String?> lastHeard = ValueNotifier(null);
 
+  /// Listening chimes.
+  final Earcons earcons;
+
+  /// Goes up each time the app asks a question and wants to hear the answer;
+  /// the voice bar then starts listening by itself.
+  final ValueNotifier<int> followUpListen = ValueNotifier(0);
+
   late SmartSightApi _api;
   late String _apiUrl;
 
   SmartSightApi get api => _api;
+
+  bool get offlineMode => settings.value.offlineMode;
+
+  /// Smart Scan: on the phone in offline mode, otherwise on the server.
+  /// Doors and signs always need the server.
+  Future<ScanResult> scan(
+    Uint8List jpeg, {
+    required String task,
+    String? targetLabel,
+    String? frameId,
+    double? fovDegrees,
+  }) async {
+    if (!offlineMode || !OfflineScanner.tasks.contains(task)) {
+      return api.scan(jpeg, task: task, targetLabel: targetLabel, frameId: frameId, fovDegrees: fovDegrees);
+    }
+    try {
+      return await offlineScanner.scan(jpeg,
+          task: task,
+          targetLabel: targetLabel,
+          frameId: frameId,
+          fovDegrees: fovDegrees ?? settings.value.cameraFovDegrees);
+    } on PlatformException catch (e) {
+      debugPrint('On-device scan failed: ${e.message}');
+      throw const ApiException(ApiErrorKind.server, 'The model on this phone could not analyse the photo.');
+    } on MissingPluginException {
+      throw const ApiException(ApiErrorKind.unsupported, 'Offline mode works only in the Android app.');
+    }
+  }
 
   void _onSettingsChanged() {
     final s = settings.value;

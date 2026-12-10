@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartsight/app/app.dart';
+import 'package:smartsight/app/theme.dart';
+import 'package:smartsight/core/l10n/l10n.dart';
 import 'package:smartsight/core/actions/command_dispatcher.dart';
 import 'package:smartsight/core/voice/command_interpreter.dart';
 import 'package:smartsight/core/voice/voice_command.dart';
@@ -125,10 +129,104 @@ void main() {
       await env.deps.dispatcher.handle('open settings');
       await tester.pumpAndSettle();
       expect(appBarTitle('Settings'), findsOneWidget);
+      // Without the server the phone still understands the main requests.
       final outcome = await env.deps.dispatcher.handle('find my phone');
-      expect(outcome, DispatchOutcome.failed);
-      expect(env.speechOut.spoken.last, contains('server is unavailable'));
+      await tester.pumpAndSettle();
+      expect(outcome, DispatchOutcome.taskIntent);
+      expect(appBarTitle('Smart Scan'), findsOneWidget);
+      expect(env.speechOut.spoken, contains(startsWith('Looking for a phone.')));
     });
+  });
+
+  group('talking like a phone assistant', () {
+    testWidgets('a question is answered without pressing the button, after a chime', (tester) async {
+      final env = await pumpApp(tester);
+      env.speechIn.queue.add('my phone');
+      expect(await env.deps.dispatcher.handle('find'), DispatchOutcome.clarification);
+      await tester.pumpAndSettle();
+      expect(env.speechOut.spoken, contains('What would you like me to find?'));
+      expect(env.earcons.played, ['start', 'end']);
+      expect(appBarTitle('Smart Scan'), findsOneWidget);
+      expect(env.speechOut.spoken, contains(startsWith('Looking for a phone')));
+    });
+
+    testWidgets('the follow-up listening can be switched off', (tester) async {
+      final env = await pumpApp(tester);
+      await env.settings.update(env.settings.value.copyWith(listenForAnswers: false));
+      env.speechIn.queue.add('my phone');
+      await env.deps.dispatcher.handle('find');
+      await tester.pumpAndSettle();
+      expect(env.earcons.played, isEmpty);
+      expect(env.speechIn.queue, ['my phone']);
+    });
+
+    testWidgets('"and my bag?" continues the last search; "no" cancels a question', (tester) async {
+      final env = await pumpApp(tester);
+      await env.settings.update(env.settings.value.copyWith(offlineMode: true)); // the phone's own resolver
+      await env.deps.dispatcher.handle('find my phone');
+      await tester.pumpAndSettle();
+      await env.deps.dispatcher.handle('and my bag');
+      await tester.pumpAndSettle();
+      expect(env.speechOut.spoken, contains(startsWith('Looking for a bag')));
+      // The new search runs on the new screen, not the old one.
+      expect(env.speechOut.spoken, isNot(contains(startsWith('Open Smart Scan'))));
+      await env.settings.update(env.settings.value.copyWith(listenForAnswers: false));
+      await env.deps.dispatcher.handle('find');
+      expect(await env.deps.dispatcher.handle('never mind'), DispatchOutcome.appCommand);
+      expect(env.speechOut.spoken.last, 'OK.');
+    });
+
+    testWidgets('the microphone button chimes and shows the listening wave', (tester) async {
+      final env = await pumpApp(tester);
+      final heard = Completer<String?>();
+      env.speechIn.pending = heard;
+      await tester.tap(find.byKey(const Key('voice-command-button')));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(const Key('listening-wave')), findsOneWidget);
+      expect(env.earcons.played, ['start']);
+      heard.complete('settings');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('listening-wave')), findsNothing);
+      expect(env.earcons.played, ['start', 'end']);
+      expect(appBarTitle('Settings'), findsOneWidget);
+    });
+
+    testWidgets('settings change by voice', (tester) async {
+      final env = await pumpApp(tester);
+      final d = env.deps.dispatcher;
+      await d.handle('speak slower');
+      expect(env.speechOut.spoken.last, 'Speaking slower.');
+      await d.handle('make the text bigger');
+      expect(env.settings.value.displaySize, DisplaySize.larger);
+      await d.handle('dark mode');
+      expect(env.settings.value.themeMode, ThemeMode.dark);
+      await d.handle('use the glass theme');
+      expect(env.settings.value.colourPalette, ColourPalette.glass);
+      await d.handle('change the language to Sinhala');
+      await tester.pumpAndSettle();
+      expect(env.settings.value.language, AppLanguage.sinhala);
+      await d.handle('ඉංග්‍රීසි'); // "English", said in Sinhala
+      await tester.pumpAndSettle();
+      expect(env.settings.value.language, AppLanguage.english);
+    });
+  });
+
+  testWidgets('the AI model is used only when "Smarter understanding" is on', (tester) async {
+    final env = await pumpApp(tester);
+    expect(env.settings.value.smartUnderstanding, isFalse, reason: 'rules only by default');
+    await env.deps.dispatcher.handle('where is my phone');
+    expect(env.backend.intentBodies.last.containsKey('use_model'), isFalse);
+
+    await env.deps.dispatcher.handle('open settings');
+    await tester.pumpAndSettle();
+    final toggle = find.byKey(const Key('smart-understanding-switch'));
+    await tester.scrollUntilVisible(toggle, 200, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Smarter understanding (AI model)'), findsOneWidget);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(env.settings.value.smartUnderstanding, isTrue);
+    await env.deps.dispatcher.handle('where is my phone');
+    expect(env.backend.intentBodies.last['use_model'], isTrue);
   });
 
   testWidgets('help lists commands', (tester) async {

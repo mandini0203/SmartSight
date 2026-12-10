@@ -43,3 +43,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Runs the YOLOv8 models exported to TFLite (offline mode).
+    implementation("org.tensorflow:tensorflow-lite:2.17.0")
+}

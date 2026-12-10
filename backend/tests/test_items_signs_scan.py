@@ -71,7 +71,7 @@ def test_signs_endpoint_structure(client, bus_jpg):
     body = r.json()
     assert body["message"]
     for c in body["candidates"]:
-        assert c["kind"] in {"exit_sign", "door"}
+        assert c["kind"] in {"exit_sign", "door", "restroom_sign", "sign"}
         assert c["evidence"]
         assert 0 <= c["confidence"] <= 1
 

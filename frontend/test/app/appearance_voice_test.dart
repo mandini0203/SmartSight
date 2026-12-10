@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartsight/app/app.dart';
 import 'package:smartsight/app/theme.dart';
+import 'package:smartsight/shared/widgets/glass.dart';
 import 'package:smartsight/core/voice/command_interpreter.dart';
 import 'package:smartsight/core/voice/voice_command.dart';
 
@@ -104,6 +105,10 @@ void main() {
           ]) {
             expect(contrastRatio(bg, fg), greaterThanOrEqualTo(4.5), reason: name);
           }
+          final brand = BrandColours.from(palette, b);
+          for (final bg in [...brand.cards, brand.action]) {
+            expect(contrastRatio(bg, onColour(bg)), greaterThanOrEqualTo(4.5), reason: 'brand $bg');
+          }
         });
       }
     }
@@ -113,9 +118,47 @@ void main() {
       expect(onColour(const Color(0xFFFFE600)).computeLuminance(), lessThan(0.05));
     });
 
+    testWidgets('Blue and orange shows both colours on the home cards and Speak button', (tester) async {
+      final env = await pumpApp(tester);
+      await env.settings.update(env.settings.value.copyWith(colourPalette: ColourPalette.blueOrange));
+      await tester.pumpAndSettle();
+      Color? card(String key) => tester
+          .widget<Material>(find.ancestor(of: find.byKey(Key(key)), matching: find.byType(Material)).first)
+          .color;
+      expect(card('tile-scan'), ColourPalette.blueOrange.light.primary);
+      expect(card('tile-items'), ColourPalette.blueOrange.light.secondary);
+      final speak = tester.widget<FilledButton>(find.byKey(const Key('voice-command-button')));
+      expect(speak.style?.backgroundColor?.resolve({}), ColourPalette.blueOrange.light.secondary);
+    });
+
+    for (final b in Brightness.values) {
+      testWidgets('Glass (${b.name}): frosted header and voice bar on every screen, glass page changes',
+          (tester) async {
+        final env = await pumpApp(tester);
+        await env.settings.update(env.settings.value.copyWith(
+            colourPalette: ColourPalette.glass, themeMode: b == Brightness.dark ? ThemeMode.dark : ThemeMode.light));
+        await tester.pumpAndSettle();
+        final theme = Theme.of(tester.element(find.byKey(const Key('app-logo'))));
+        expect(theme.extension<GlassStyle>()!.enabled, isTrue);
+        expect(theme.pageTransitionsTheme.builders[TargetPlatform.android], isA<GlassPageTransitionsBuilder>());
+        for (final path in ['/', '/scan', '/items', '/doors-signs', '/colour', '/settings', '/profile']) {
+          env.deps.dispatcher.go(path);
+          // Mid-transition: the page is coming into focus from a blur.
+          await tester.pump(const Duration(milliseconds: 80));
+          await tester.pumpAndSettle();
+          expect(find.byType(GlassBackdrop), findsWidgets, reason: path);
+          expect(find.byType(BackdropFilter), findsWidgets, reason: path);
+          expect(tester.takeException(), isNull, reason: path);
+        }
+      });
+    }
+
     testWidgets('choosing a colour theme in Settings applies it to the whole app', (tester) async {
       final env = await pumpApp(tester, initial: '/settings');
-      await tester.scrollUntilVisible(find.byKey(const Key('palette-yellowOnBlack')), 200);
+      await tester.scrollUntilVisible(find.byKey(const Key('palette-yellowOnBlack')), 200,
+          scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(find.byKey(const Key('palette-yellowOnBlack')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('palette-yellowOnBlack')));
       await tester.pumpAndSettle();
       expect(env.settings.value.colourPalette, ColourPalette.yellowOnBlack);
@@ -141,6 +184,8 @@ void main() {
       double scaleOf(Finder f) => MediaQuery.textScalerOf(tester.element(f)).scale(10) / 10;
       expect(scaleOf(find.byKey(const Key('app-logo'))), closeTo(1.0, 0.001));
       for (final (size, factor) in [(DisplaySize.normal, 0.85), (DisplaySize.larger, 1.2)]) {
+        await tester.ensureVisible(find.byKey(Key('size-${size.name}')));
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(Key('size-${size.name}')));
         await tester.pumpAndSettle();
         expect(env.settings.value.displaySize, size);

@@ -1,0 +1,1 @@
+"""Trained seat-occupancy model."""

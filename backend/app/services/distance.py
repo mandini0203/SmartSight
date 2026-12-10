@@ -44,6 +44,7 @@ class SizePrior:
 SIZE_PRIORS: dict[str, SizePrior] = {
     "person": SizePrior(1.70, 1.50, 1.90, "height", 0.7),
     "chair": SizePrior(0.90, 0.75, 1.10, "height", 0.55),
+    "seat": SizePrior(0.90, 0.45, 1.10, "height", 0.4),
     "couch": SizePrior(0.85, 0.70, 1.00, "height", 0.45),
     "bench": SizePrior(0.85, 0.40, 1.00, "height", 0.35),
     "dining table": SizePrior(0.75, 0.65, 0.80, "height", 0.4),

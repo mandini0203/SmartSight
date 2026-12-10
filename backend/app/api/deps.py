@@ -42,10 +42,10 @@ def form_bool(value: str | None, default: bool, name: str) -> bool:
 def validate_fov(value: float | None) -> float | None:
     if value is None:
         return None
-    if not 10 < value < 170:
+    if not 2 < value < 170:  # zoomed-in views are narrow
         from app.errors import ApiError
 
-        raise ApiError(422, "validation_error", "camera_fov_degrees must be between 10 and 170.")
+        raise ApiError(422, "validation_error", "camera_fov_degrees must be between 2 and 170.")
     return value
 
 

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app/theme.dart';
 import '../feedback/speech_output.dart';
+import '../l10n/l10n.dart';
 
 /// Emulator loopback to the development machine. Override in Settings or with
 /// `--dart-define=SMARTSIGHT_BACKEND_URL=http://192.168.1.20:8000`.
@@ -24,6 +25,10 @@ class AppSettings {
     this.themeMode = ThemeMode.system,
     this.colourPalette = ColourPalette.blueOrange,
     this.displaySize = DisplaySize.large,
+    this.language = AppLanguage.english,
+    this.offlineMode = false,
+    this.listenForAnswers = true,
+    this.smartUnderstanding = false,
   });
 
   final String backendUrl;
@@ -31,7 +36,8 @@ class AppSettings {
   final SpeechMode speechMode;
   final bool hapticsEnabled;
 
-  /// Seconds between automatic captures while continuous guidance runs.
+  /// Seconds between spoken detail updates in live detection, and between
+  /// automatic captures on screens that work from single photos.
   final int scanIntervalSeconds;
 
   /// Results older than this are not spoken as current observations.
@@ -52,6 +58,20 @@ class AppSettings {
   /// Size of text, buttons and cards across the app.
   final DisplaySize displaySize;
 
+  /// Language of the screens, the voice and voice commands.
+  final AppLanguage language;
+
+  /// Smart Scan runs on the phone with the bundled TFLite models, without
+  /// the server. Other features still use the server.
+  final bool offlineMode;
+
+  /// After asking a question, listen for the answer without a button press.
+  final bool listenForAnswers;
+
+  /// Ask the server to also use its pretrained sentence model to understand
+  /// requests. Off: the rule-based resolver only (the default).
+  final bool smartUnderstanding;
+
   AppSettings copyWith({
     String? backendUrl,
     double? speechRate,
@@ -65,6 +85,10 @@ class AppSettings {
     ThemeMode? themeMode,
     ColourPalette? colourPalette,
     DisplaySize? displaySize,
+    AppLanguage? language,
+    bool? offlineMode,
+    bool? listenForAnswers,
+    bool? smartUnderstanding,
   }) =>
       AppSettings(
         backendUrl: backendUrl ?? this.backendUrl,
@@ -79,6 +103,10 @@ class AppSettings {
         themeMode: themeMode ?? this.themeMode,
         colourPalette: colourPalette ?? this.colourPalette,
         displaySize: displaySize ?? this.displaySize,
+        language: language ?? this.language,
+        offlineMode: offlineMode ?? this.offlineMode,
+        listenForAnswers: listenForAnswers ?? this.listenForAnswers,
+        smartUnderstanding: smartUnderstanding ?? this.smartUnderstanding,
       );
 }
 
@@ -89,7 +117,9 @@ bool isValidBackendUrl(String url) {
 }
 
 class SettingsController extends ChangeNotifier {
-  SettingsController([this._settings = const AppSettings()]);
+  SettingsController([this._settings = const AppSettings()]) {
+    L10n.current = _settings.language;
+  }
 
   AppSettings _settings;
   SharedPreferences? _prefs;
@@ -113,12 +143,18 @@ class SettingsController extends ChangeNotifier {
       themeMode: ThemeMode.values.asNameMap()[p.getString('themeMode')] ?? d.themeMode,
       colourPalette: ColourPalette.values.asNameMap()[p.getString('colourPalette')] ?? d.colourPalette,
       displaySize: DisplaySize.values.asNameMap()[p.getString('displaySize')] ?? d.displaySize,
+      language: AppLanguage.values.asNameMap()[p.getString('language')] ?? d.language,
+      offlineMode: p.getBool('offlineMode') ?? d.offlineMode,
+      listenForAnswers: p.getBool('listenForAnswers') ?? d.listenForAnswers,
+      smartUnderstanding: p.getBool('smartUnderstanding') ?? d.smartUnderstanding,
     );
+    L10n.current = _settings.language;
     notifyListeners();
   }
 
   Future<void> update(AppSettings s) async {
     _settings = s;
+    L10n.current = s.language;
     notifyListeners();
     final p = _prefs;
     if (p == null) return;
@@ -134,5 +170,9 @@ class SettingsController extends ChangeNotifier {
     await p.setString('themeMode', s.themeMode.name);
     await p.setString('colourPalette', s.colourPalette.name);
     await p.setString('displaySize', s.displaySize.name);
+    await p.setString('language', s.language.name);
+    await p.setBool('offlineMode', s.offlineMode);
+    await p.setBool('listenForAnswers', s.listenForAnswers);
+    await p.setBool('smartUnderstanding', s.smartUnderstanding);
   }
 }

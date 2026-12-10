@@ -11,8 +11,8 @@ SmartSight is an assistive camera app for blind and partially sighted users. It 
 
 | Part | Technology | Folder |
 |---|---|---|
-| Android app | Flutter 3.44 / Dart 3.12, Material 3 | `frontend/` |
-| Backend API | Python 3.13, FastAPI, Pydantic v2 | `backend/` |
+| Android app | Flutter 3.50 / Dart 3.14, Material 3 | `frontend/` |
+| Backend API | Python 3.14, FastAPI, Pydantic v2 | `backend/` |
 | Object detection | **pretrained YOLOv8n** (COCO, 80 classes), not fine-tuned | `backend/models/yolov8n.pt` |
 | Doors / exit signs | pretrained YOLOv8s-World v2 (open vocabulary) + colour/shape checks | `backend/models/yolov8s-worldv2.pt` |
 | Intent + context | deterministic **rule-based** baselines (not trained models) | `backend/app/services/{intent,context}` |
@@ -37,7 +37,7 @@ Further documentation:
 
 ## 1. Backend setup
 
-Requirements: Python 3.11+ (tested with 3.13). A GPU is optional; CPU works.
+Requirements: Python 3.12+ (tested with 3.14). A GPU is optional; CPU works.
 
 ```bash
 cd backend
@@ -67,6 +67,17 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 | `models/yolov8s-worldv2.pt` | ultralytics/assets v8.3.0 | `9b2c17ab…` | "door" / "exit sign" text-prompted detection |
 | `models/clip/ViT-B-32.pt` | OpenAI CLIP | `40d36571…` | text encoder for YOLO-World prompts (load time only) |
 | `models/torch/hub/checkpoints/mobilenet_v3_small-047dcff4.pth` | torchvision | `047dcff4…` | image embeddings for personal-item matching |
+| `models/seat_occupancy_yolov8/best.pt` | trained for SmartSight (YOLOv8n, 100 epochs, best epoch 78) | | seat occupancy: occupied / unoccupied / with_object |
+| `models/yolov8n_float16.tflite`, `models/seat_occupancy_yolov8/best_float16.tflite` | `scripts/export_tflite.py` | | the two models above for the app's offline mode (also in `frontend/assets/models/`) |
+
+**Seat-occupancy model.** Trained on 251 images (72 validation, 34 test). Test
+precision 91.2 %, recall 89.3 %, mAP@50 94.5 %, mAP@50–95 62.4 %; real-world
+mAP@50 93.7 %. It runs with the object detector for "find a place to sit" and
+"describe surroundings". Each of its seats is linked to the detector's chair,
+couch or bench; seats it alone finds are called "seat". The older geometric
+rules judge only seats it misses, and a "free" verdict is downgraded to
+uncertain when a person's box sits on the chair or the model is below 50 %.
+`SMARTSIGHT_SEAT_OCCUPANCY_BACKEND=rule_based` switches it off for comparison.
 
 **Licences.** Ultralytics YOLOv8 and its weights are **AGPL-3.0**. They are fine
 for this academic project, but distributing a closed-source product or service
@@ -105,7 +116,7 @@ All settings are optional and prefixed `SMARTSIGHT_`. See `backend/.env.example`
 
 ```bash
 cd backend
-.venv/Scripts/python -m pytest                       # 119 tests, real inference (≈1–2 min)
+.venv/Scripts/python -m pytest                       # 183 tests, real inference (≈1–2 min)
 python scripts/benchmark.py --runs 20                # needs the server running
 python scripts/evaluate_intents.py
 python scripts/evaluate_scenarios.py                 # needs the server running
@@ -117,7 +128,7 @@ python scripts/export_contract_fixtures.py           # refresh Flutter test fixt
 
 ## 2. Frontend setup (Android)
 
-Requirements: Flutter 3.44+, Android SDK with platform 37, and a device or emulator
+Requirements: Flutter 3.47+ (tested with 3.50.1), Android SDK with platform 37, and a device or emulator
 running Android 7.0+ with a camera.
 
 ```bash
@@ -152,9 +163,11 @@ flutter build apk --debug                     # build/app/outputs/flutter-apk/ap
   - navigation phrases also work after a verb: "open …", "go to …", "take me to …"
 * **Task requests** go to the backend: "find my phone", "where is the exit",
   "find a place to sit", "what colour is this", "describe my surroundings".
-* **Capture-and-analyse** is the default. **Start** begins continuous guidance:
-  one photo every 4 s by default, at most one photo in flight. Results older than
-  8 s are discarded and never presented as current.
+* **Capture-and-analyse** is the default. **Start** begins live
+  detection in Smart Scan and Doors and Signs: the newest camera frame is analysed
+  as soon as the previous answer arrives. Boxes disappear when the view changes.
+  A new object is spoken by name; the full sentence follows if it stays in view.
+  Other screens take one photo every 4 s. Old results are never presented as current.
 * **My Items**: register an item with a name, a type (detector class) and 1–5
   reference photos, each quality-checked by the server. For guests, photos stay
   on the phone and are only sent with a search request. For signed-in users,
@@ -165,7 +178,14 @@ flutter build apk --debug                     # build/app/outputs/flutter-apk/ap
   optional BMI and eyesight level. Every field can be spoken. See
   [Setup guide §5.1](docs/SETUP_AND_RUN.md#51-user-accounts-and-google-sign-in)
   and the [API reference](docs/API.md#user-accounts).
-* **Settings**: server address, speech rate, voice mode (automatic uses TalkBack
+* **Offline mode** (Settings → Server): Smart Scan (describe, find an object,
+  find a seat) runs on the phone with the TFLite models and a Dart copy of the
+  server's rules (`lib/core/offline/`), so it works with no server or network.
+  Its answers match the server's word for word
+  (`test/core/offline_test.dart`, expected answers from
+  `backend/scripts/make_offline_parity_fixture.py`). Doors and Signs, Colour
+  Finder, My Items, accounts and free-form requests still need the server.
+* **Settings**: offline mode, server address, speech rate, voice mode (automatic uses TalkBack
   announcements when TalkBack is on), detailed guidance, vibration, scan
   interval, stale-result threshold, and camera field of view.
 
@@ -174,7 +194,7 @@ flutter build apk --debug                     # build/app/outputs/flutter-apk/ap
 ```bash
 cd frontend
 flutter analyze
-flutter test                                  # 246 tests: unit, widget, navigation, accessibility
+flutter test                                  # 466 tests: unit, widget, navigation, accessibility
 # Real end-to-end client test against a running backend:
 SMARTSIGHT_LIVE_BACKEND=http://127.0.0.1:8000 \
 SMARTSIGHT_TEST_IMAGES=<python site-packages>/ultralytics/assets \
@@ -234,12 +254,14 @@ docs/                      API, architecture, rules, distance, model integration
 * Thresholds for item matching, seat rules and distances have **not** been
   calibrated on real user data. Accuracy for these is unmeasured
   (`docs/EVALUATION.md` §6).
-* No on-device inference: the app needs the backend on the same network or
-  reachable over HTTPS.
+* Without offline mode the app needs the backend on the same network or
+  reachable over HTTPS. Offline mode covers Smart Scan only.
 * The app was built and its logic tested with fakes and recorded real API
   responses, and the client was tested live against the backend. On-device
   testing with a physical camera, TalkBack and real users is still required.
-* English only. Portrait orientation only.
+* Languages: English, Sinhala, Tamil and Japanese (Settings). Account forms and long
+  help texts are English only, and translations need review by native speakers.
+  Portrait orientation only.
 
 ---
 

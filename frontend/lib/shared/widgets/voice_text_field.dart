@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 
 import '../../core/app_dependencies.dart';
+import '../../core/l10n/l10n.dart';
 import '../voice_input.dart';
 
 /// A large text field with a microphone button that fills it by speech.
@@ -93,11 +94,11 @@ class _VoiceTextFieldState extends State<VoiceTextField> {
         onSubmitted: widget.onSubmitted,
         style: const TextStyle(fontSize: 18),
         decoration: InputDecoration(
-          labelText: widget.label,
-          hintText: widget.hint,
-          helperText: widget.helper,
+          labelText: context.tr(widget.label),
+          hintText: widget.hint == null ? null : context.tr(widget.hint!),
+          helperText: widget.helper == null ? null : context.tr(widget.helper!),
           helperMaxLines: 3,
-          errorText: widget.errorText,
+          errorText: widget.errorText == null ? null : context.tr(widget.errorText!),
           errorMaxLines: 3,
           suffixIcon: widget.readOnly
               ? null
@@ -106,12 +107,12 @@ class _VoiceTextFieldState extends State<VoiceTextField> {
                   children: [
                     if (widget.obscure)
                       IconButton(
-                        tooltip: hidden ? 'Show password' : 'Hide password',
+                        tooltip: context.tr(hidden ? 'Show password' : 'Hide password'),
                         icon: Icon(hidden ? Icons.visibility : Icons.visibility_off),
                         onPressed: () => setState(() => _hidden = !_hidden),
                       ),
                     IconButton(
-                      tooltip: 'Speak ${widget.label.toLowerCase()}',
+                      tooltip: context.speakField(widget.label),
                       icon: Icon(_listening ? Icons.hearing : Icons.mic),
                       onPressed: _listening ? null : _speak,
                     ),

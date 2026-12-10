@@ -1,12 +1,12 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:go_router/go_router.dart';
 
+import '../../core/l10n/l10n.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/app_dependencies.dart';
 import '../../core/storage/item_repository.dart';
 import '../../shared/widgets/app_scaffold.dart';
 import '../../shared/widgets/labelled_button.dart';
-import '../../shared/widgets/result_widgets.dart';
 
 class ItemsScreen extends StatefulWidget {
   const ItemsScreen({super.key});
@@ -50,6 +50,45 @@ class _ItemsScreenState extends State<ItemsScreen> {
     }
   }
 
+  void _showHelp(BuildContext context, bool signedIn) {
+    final lines = [
+      'The detector finds objects of the registered type, then each one is '
+          'compared with your reference photos using image features, colour and texture.',
+      'Match thresholds have not yet been calibrated on real users\' items. Two identical-looking '
+          'items cannot be told apart.',
+      signedIn
+          ? 'Your items and reference photos are saved in your account on your SmartSight server and on '
+              'this phone, so they are available when you sign in on another phone.'
+          : 'You are using SmartSight as a guest: reference photos are stored only on this phone and sent '
+              'to your SmartSight server only while searching. Sign in to keep them in your account.',
+    ];
+    AppScope.of(context).guidance.announce(lines.join(' '), remember: false);
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: SingleChildScrollView(
+          key: const Key('items-help-sheet'),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Semantics(
+              header: true,
+              child: Text('How matching works', style: Theme.of(context).textTheme.titleLarge),
+            ),
+            const SizedBox(height: 12),
+            for (final l in lines)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(l, style: const TextStyle(fontSize: 17)),
+              ),
+            FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+          ]),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final repo = AppScope.of(context).items;
@@ -60,6 +99,15 @@ class _ItemsScreenState extends State<ItemsScreen> {
         final items = repo.items;
         return AppScaffold(
           title: 'My Items',
+          titleAction: IconButton(
+            key: const Key('items-help-button'),
+            icon: Icon(Icons.help_outline_rounded, semanticLabel: context.tr('How matching works')),
+            iconSize: 30,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+            color: Theme.of(context).colorScheme.primary,
+            onPressed: () => _showHelp(context, signedIn),
+          ),
           children: [
             LabelledButton(
               key: const Key('register-item-button'),
@@ -112,17 +160,6 @@ class _ItemsScreenState extends State<ItemsScreen> {
                   ),
                 ),
               ),
-            ProvenanceNote([
-              'How matching works: the detector finds objects of the registered type, then each one is '
-                  'compared with your reference photos using image features, colour and texture.',
-              'Match thresholds have not yet been calibrated on real users\' items. Two identical-looking '
-                  'items cannot be told apart.',
-              signedIn
-                  ? 'Your items and reference photos are saved in your account on your SmartSight server and on '
-                      'this phone, so they are available when you sign in on another phone.'
-                  : 'You are using SmartSight as a guest: reference photos are stored only on this phone and sent '
-                      'to your SmartSight server only while searching. Sign in to keep them in your account.',
-            ]),
           ],
         );
       },

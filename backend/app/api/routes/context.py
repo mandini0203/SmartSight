@@ -8,10 +8,15 @@ from pydantic import BaseModel
 from app.api.deps import detection_response, get_services, require_detector, validate_fov
 from app.api.routes.signs import run_sign_detection
 from app.schemas.common import ErrorResponse, FrameInfo
-from app.schemas.context import ContextRequest, ContextResponse, InputDetection, TaskType
-from app.schemas.detection import DetectionResponse
+from app.schemas.context import ContextRequest, ContextResponse, InputDetection, SeatObservation, TaskType
+from app.schemas.detection import DetectionResponse, ModelInfo
+from app.schemas.context import Guidance
 from app.schemas.signs import SignsResponse
 from app.services.registry import Services
+from app.services.seats.occupancy import merge_seats
+
+# Tasks whose answer mentions whether seats are free.
+SEAT_TASKS = {TaskType.FIND_SEAT, TaskType.DESCRIBE_SURROUNDINGS}
 from app.utils.image_io import load_upload
 
 router = APIRouter(prefix="/api/v1", tags=["context"])
@@ -36,6 +41,7 @@ class ScanResponse(BaseModel):
     detection: DetectionResponse
     signs: SignsResponse | None
     context: ContextResponse
+    seat_model: ModelInfo | None = None
 
 
 @router.post(
@@ -54,13 +60,23 @@ async def scan(
     services: Services = Depends(get_services),
 ) -> ScanResponse:
     """Saves a round trip on mobile networks. For ``find_exit`` the door/exit-sign
-    detector also runs and its candidates are passed to the context reasoner."""
+    detector also runs and its candidates are passed to the context reasoner.
+    For ``find_seat`` and ``describe_surroundings`` the trained seat-occupancy
+    model also runs; seats it finds that the general detector missed are added
+    to the detections with the label "seat"."""
     start = time.perf_counter()
     require_detector(services)
     fov = validate_fov(camera_fov_degrees)
     img = await load_upload(image, services.settings)
     conf = services.settings.detection_confidence
     out = await services.gate.run(services.detector.detect, img.rgb, confidence=conf)
+    seat_model = services.seat_occupancy if task in SEAT_TASKS else None
+    observations = None
+    if seat_model is not None:
+        seats = await services.gate.run(seat_model.detect, img.rgb)
+        out.detections, raw = merge_seats(out.detections, seats.detections)
+        observations = [SeatObservation(detection_id=o.detection_index, occupancy=o.occupancy,
+                                        confidence=round(o.confidence, 4)) for o in raw]
     frame = FrameInfo(width=img.width, height=img.height, frame_id=frame_id)
     det = detection_response(out, frame, services, conf, (time.perf_counter() - start) * 1000, fov=fov)
 
@@ -73,6 +89,19 @@ async def scan(
             inputs.append(InputDetection(id=next_id + i, label=c.kind.value.replace("_", " "),
                                          confidence=c.confidence, bbox=c.bbox))
     ctx = services.context.analyse(
-        ContextRequest(frame=frame, detections=inputs, task=task, target_label=target_label), fov,
+        ContextRequest(frame=frame, detections=inputs, task=task, target_label=target_label,
+                       seat_occupancy=observations), fov,
     )
-    return ScanResponse(detection=det, signs=signs, context=ctx)
+    if signs is not None:
+        # Exits, toilets, doors and the words on signs, in one spoken summary.
+        best = signs.candidates[0] if signs.candidates else None
+        ctx.guidance = Guidance(
+            message=signs.message,
+            details=[f"{c.kind.value.replace('_', ' ')} ({c.confidence:.0%}): {c.position.description}"
+                     + (f' - "{c.text}"' if c.text else "") for c in signs.candidates[:5]],
+            confidence=best.confidence if best else 0.3,
+            evidence=best.evidence if best else ["no exit, door, toilet sign or text found"],
+            target_ids=ctx.guidance.target_ids,
+        )
+    return ScanResponse(detection=det, signs=signs, context=ctx,
+                        seat_model=seat_model.info if seat_model is not None else None)

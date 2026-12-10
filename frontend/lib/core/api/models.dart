@@ -162,11 +162,12 @@ class Guidance {
   final List<String> evidence;
 }
 
-enum SeatStatus { likelyOccupied, potentiallyUnoccupied, uncertain }
+enum SeatStatus { likelyOccupied, potentiallyUnoccupied, uncertain, hasObject }
 
 SeatStatus _seatStatus(String s) => switch (s) {
       'LIKELY_OCCUPIED' => SeatStatus.likelyOccupied,
       'POTENTIALLY_UNOCCUPIED' => SeatStatus.potentiallyUnoccupied,
+      'HAS_OBJECT' => SeatStatus.hasObject,
       _ => SeatStatus.uncertain,
     };
 
@@ -175,6 +176,7 @@ extension SeatStatusText on SeatStatus {
         SeatStatus.likelyOccupied => 'Likely occupied',
         SeatStatus.potentiallyUnoccupied => 'Possibly free',
         SeatStatus.uncertain => 'Uncertain',
+        SeatStatus.hasObject => 'Something on it',
       };
 }
 
@@ -268,6 +270,8 @@ class SignCandidate {
     required this.position,
     required this.evidence,
     this.distance,
+    this.text,
+    this.restroom,
   });
 
   factory SignCandidate.fromJson(Map<String, dynamic> j) => SignCandidate(
@@ -277,6 +281,8 @@ class SignCandidate {
         position: RelativePosition.fromJson(j['position'] as Map<String, dynamic>),
         evidence: _strings(j['evidence']),
         distance: j['distance'] == null ? null : DistanceEstimate.fromJson(j['distance'] as Map<String, dynamic>),
+        text: j['text'] as String?,
+        restroom: j['restroom'] as String?,
       );
 
   final String kind;
@@ -286,7 +292,23 @@ class SignCandidate {
   final List<String> evidence;
   final DistanceEstimate? distance;
 
-  String get kindLabel => kind == 'exit_sign' ? 'Exit sign' : 'Door';
+  /// Words read on the sign or door.
+  final String? text;
+
+  /// "men", "women" or "men_and_women" for a toilet sign, when known.
+  final String? restroom;
+
+  String get kindLabel => switch (kind) {
+        'exit_sign' => 'Exit sign',
+        'door' => 'Door',
+        'restroom_sign' => switch (restroom) {
+            'men' => "Men's toilet",
+            'women' => "Women's toilet",
+            'men_and_women' => 'Toilet for men and women',
+            _ => 'Toilet sign',
+          },
+        _ => 'Sign',
+      };
 }
 
 class SignsResult {
@@ -331,6 +353,7 @@ class IntentResult {
     required this.confidence,
     required this.message,
     this.clarificationQuestion,
+    this.alternatives = const [],
   });
 
   factory IntentResult.fromJson(Map<String, dynamic> j) {
@@ -348,6 +371,9 @@ class IntentResult {
       confidence: _d(j['confidence']),
       message: j['message'] as String,
       clarificationQuestion: j['clarification_question'] as String?,
+      alternatives: [
+        for (final a in (j['alternatives'] as List? ?? const [])) (a as Map<String, dynamic>)['intent'] as String,
+      ],
     );
   }
 
@@ -358,6 +384,9 @@ class IntentResult {
   final double confidence;
   final String message;
   final String? clarificationQuestion;
+
+  /// Intents it might also be, best first (for "did you want X or Y?").
+  final List<String> alternatives;
 }
 
 class ColourSwatch {

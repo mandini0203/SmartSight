@@ -49,9 +49,25 @@ class Settings(BaseSettings):
     door_sign_backend: Literal["yolo_world", "heuristic"] = "yolo_world"
     door_sign_model_path: Path = BACKEND_DIR / "models" / "yolov8s-worldv2.pt"
     door_sign_confidence: float = Field(0.15, ge=0.01, le=0.99)
+    # Reads the words on signs (EXIT, TOILET, LADIES, room names) with RapidOCR.
+    sign_text_reader_enabled: bool = True
+    sign_text_min_confidence: float = Field(0.6, ge=0.0, le=1.0)
+
+    # --- Seat occupancy ---
+    # "trained":    SmartSight's fine-tuned YOLOv8n (occupied / unoccupied /
+    #               with_object); rules are used only for seats it misses.
+    # "rule_based": geometric rules over the general detector's boxes only.
+    seat_occupancy_backend: Literal["trained", "rule_based"] = "trained"
+    seat_occupancy_model_path: Path = BACKEND_DIR / "models" / "seat_occupancy_yolov8" / "best.pt"
+    seat_occupancy_confidence: float = Field(0.40, ge=0.01, le=0.99)
 
     # --- Rule-based services (selectable for future trained models) ---
     intent_resolver: Literal["rule_based"] = "rule_based"
+    # Optional pretrained sentence model (paraphrase-multilingual-MiniLM-L12-v2) that
+    # helps the rules understand new phrasings. Loaded here; used only for requests
+    # that ask for it (the app's "Smarter understanding" switch, off by default).
+    intent_model_enabled: bool = True
+    intent_model_dir: Path = BACKEND_DIR / "models" / "intent_minilm"
     context_reasoner: Literal["rule_based"] = "rule_based"
     colour_identifier: Literal["kmeans_lab"] = "kmeans_lab"
 

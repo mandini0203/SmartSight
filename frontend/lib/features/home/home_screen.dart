@@ -1,11 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:go_router/go_router.dart';
 
+import '../../core/l10n/l10n.dart';
 import '../../app/theme.dart';
 import '../../core/app_dependencies.dart';
 import '../../core/voice/voice_command.dart';
 import '../../shared/widgets/app_scaffold.dart';
-import '../../shared/widgets/result_widgets.dart';
 
 class _Feature {
   const _Feature(this.destination, this.icon, this.description);
@@ -17,7 +17,7 @@ class _Feature {
 const _features = [
   _Feature(AppDestination.scan, Icons.travel_explore, 'Describe around you, find a seat or object'),
   _Feature(AppDestination.items, Icons.inventory_2, 'Register and find your belongings'),
-  _Feature(AppDestination.doorsSigns, Icons.door_front_door, 'Find exit signs and doors'),
+  _Feature(AppDestination.doorsSigns, Icons.door_front_door, 'Exits, toilets, doors and signs'),
   _Feature(AppDestination.colour, Icons.palette, 'Identify the colour of an object'),
   _Feature(AppDestination.profile, Icons.account_circle, 'Your account and details'),
   _Feature(AppDestination.settings, Icons.settings, 'Colours, voice, vibration and server'),
@@ -100,9 +100,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => _send(),
                 style: const TextStyle(fontSize: 18),
-                decoration: const InputDecoration(
-                  labelText: 'Type a request',
-                  hintText: 'For example: find my phone',
+                decoration: InputDecoration(
+                  labelText: context.tr('Type a request'),
+                  hintText: context.tr('For example: find my phone'),
                 ),
               ),
             ),
@@ -120,7 +120,6 @@ class _HomeScreenState extends State<HomeScreen> {
           'Or use Speak command below. Say "help" to hear what you can say.',
           style: TextStyle(fontSize: 16),
         ),
-        const ProvenanceNote([kSafetyNote]),
       ],
     );
   }
@@ -148,11 +147,11 @@ class _FeatureGrid extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(child: _FeatureCard(features[i], minHeight: cardHeight)),
+                    Expanded(child: _FeatureCard(features[i], index: i, minHeight: cardHeight)),
                     SizedBox(width: gap),
                     Expanded(
                       child: i + 1 < features.length
-                          ? _FeatureCard(features[i + 1], minHeight: cardHeight)
+                          ? _FeatureCard(features[i + 1], index: i + 1, minHeight: cardHeight)
                           : const SizedBox.shrink(),
                     ),
                   ],
@@ -166,28 +165,37 @@ class _FeatureGrid extends StatelessWidget {
 }
 
 class _FeatureCard extends StatelessWidget {
-  const _FeatureCard(this.f, {required this.minHeight});
+  const _FeatureCard(this.f, {required this.index, required this.minHeight});
   final _Feature f;
+  final int index;
   final double minHeight;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    // Every card uses the theme's main colour; the icons tell them apart.
-    final (bg, fg) = (scheme.primary, scheme.onPrimary);
+    // Cards take turns through the theme's shades; icons and titles, not
+    // colour, tell them apart.
+    final cards = BrandColours.of(context).cards;
+    final glass = GlassStyle.of(context);
+    final solid = cards[index % cards.length];
+    // Glass tiles are tinted panes: the backdrop shows faintly through.
+    final bg = glass.enabled ? solid.withValues(alpha: 0.88) : solid;
+    final fg = onColour(solid);
     final size = DisplaySize.of(context);
     final compact = size == DisplaySize.normal;
     final badge = size.iconSize * (compact ? 1.5 : 1.75);
     final radius = BorderRadius.circular(size == DisplaySize.normal ? 22 : 28);
     return Semantics(
       button: true,
-      label: '${f.destination.title}. ${f.description}',
+      label: '${context.tr(f.destination.title)}. ${context.tr(f.description)}',
       excludeSemantics: true,
       child: Material(
         color: bg,
-        borderRadius: radius,
-        elevation: 2,
-        shadowColor: Colors.black54,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: glass.enabled ? BorderSide(color: glass.edge, width: 1.4) : BorderSide.none,
+        ),
+        elevation: glass.enabled ? 6 : 2,
+        shadowColor: glass.enabled ? solid.withValues(alpha: 0.5) : Colors.black54,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           key: Key('tile-${f.destination.name}'),

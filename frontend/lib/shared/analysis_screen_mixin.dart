@@ -17,6 +17,9 @@ mixin AnalysisScreenMixin<T extends StatefulWidget> on State<T> {
 
   String get analysisOwner;
   bool get autostart;
+
+  /// Continuous guidance analyses the live camera stream.
+  bool get live => false;
   Future<GuidanceOutcome> analyseFrame(CapturedFrame frame);
 
   @override
@@ -25,7 +28,7 @@ mixin AnalysisScreenMixin<T extends StatefulWidget> on State<T> {
     deps = AppScope.of(context);
     if (_initialised) return;
     _initialised = true;
-    deps.guidance.attach(analysisOwner, _guarded);
+    deps.guidance.attach(analysisOwner, _guarded, live: live);
     if (autostart) {
       _autostartArmed = true;
       deps.frames.addListener(_maybeAutostart);
@@ -54,7 +57,7 @@ mixin AnalysisScreenMixin<T extends StatefulWidget> on State<T> {
   @override
   void dispose() {
     deps.frames.removeListener(_maybeAutostart);
-    deps.guidance.detach(analysisOwner);
+    deps.guidance.detach(analysisOwner, _guarded);
     super.dispose();
   }
 }

@@ -73,12 +73,14 @@ class ObjectDetector(ABC):
 
 @dataclass
 class RawSignCandidate:
-    kind: str  # "exit_sign" | "door"
+    kind: str  # "exit_sign" | "door" | "restroom_sign" | "sign"
     confidence: float
     detector_confidence: float | None
     box: tuple[float, float, float, float]
     evidence: list[str]
     sign_colour: str | None = None
+    text: str | None = None  # words read on the sign
+    restroom: str | None = None  # "men" | "women" | "men_and_women" for toilet signs
 
 
 class DoorSignDetector(ABC):

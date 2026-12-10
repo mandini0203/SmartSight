@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
+import '../l10n/l10n.dart';
+
 /// Converts one spoken utterance to text.
 abstract class SpeechInput {
   Future<bool> initialise();
@@ -42,6 +44,8 @@ class DeviceSpeechInput implements SpeechInput {
         if (r.finalResult && !done.isCompleted) done.complete(latest.isEmpty ? null : latest);
       },
       listenOptions: SpeechListenOptions(
+        // English keeps the phone's own accent setting.
+        localeId: L10n.current == AppLanguage.english ? null : L10n.current.voice.replaceAll('-', '_'),
         listenFor: timeout,
         pauseFor: const Duration(seconds: 3),
         partialResults: true,

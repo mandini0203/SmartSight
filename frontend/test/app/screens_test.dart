@@ -24,8 +24,8 @@ void main() {
     expect(find.textContaining('I can see'), findsWidgets);
     await scrollTo(tester, find.textContaining('Detected objects'));
     expect(find.textContaining('Detected objects'), findsOneWidget);
-    await scrollTo(tester, find.textContaining('rule-based reasoning (not a trained model)'));
-    expect(find.textContaining('rule-based reasoning (not a trained model)'), findsOneWidget);
+    expect(find.textContaining('How this was worked out'), findsNothing);
+    expect(find.textContaining('rule-based reasoning'), findsNothing);
     expect(env.speechOut.spoken.last, contains('I can see'));
   });
 
@@ -169,11 +169,23 @@ void main() {
 
   testWidgets('smart scan task cards switch the task and explain it', (tester) async {
     await pumpAt(tester, '/scan');
-    expect(find.text('Hear what is around you and where things are.'), findsOneWidget);
+    await scrollTo(tester, find.text('Hear what is around you and where things are.'));
     expect(find.text('Object to find'), findsNothing);
+    await scrollTo(tester, find.byKey(const Key('task-findObject')));
     await tester.tap(find.byKey(const Key('task-findObject')));
     await tester.pumpAndSettle();
-    expect(find.text('Choose an object below, then point the camera around.'), findsOneWidget);
+    await scrollTo(tester, find.text('Choose an object below, then point the camera around.'));
     expect(find.text('Object to find'), findsOneWidget);
+  });
+
+  testWidgets('My Items explains matching only when help is pressed', (tester) async {
+    await pumpAt(tester, '/items');
+    expect(find.textContaining('compared with your reference photos'), findsNothing);
+    await tester.tap(find.byKey(const Key('items-help-button')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('compared with your reference photos'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('compared with your reference photos'), findsNothing);
   });
 }

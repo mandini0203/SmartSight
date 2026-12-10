@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
+import '../../core/l10n/l10n.dart';
 import '../../core/api/models.dart';
 import '../../core/camera/frame_source.dart';
 import '../../core/guidance/guidance_controller.dart';
@@ -59,12 +60,6 @@ class _ColourScreenState extends State<ColourScreen> with AnalysisScreenMixin {
     return AppScaffold(
       title: 'Colour Finder',
       children: [
-        const Text(
-          'Point the camera at an object and choose Identify colour. '
-          'If you can see the screen, tap the object in the camera view to select it.',
-          style: TextStyle(fontSize: 18),
-        ),
-        const SizedBox(height: 12),
         CameraPanel(
           onTapNormalised: _selectPoint,
           tapHint: 'Double tap to identify the colour at this point',

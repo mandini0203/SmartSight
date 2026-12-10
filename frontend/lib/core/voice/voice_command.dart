@@ -79,6 +79,44 @@ class VoiceToggleCommand extends VoiceCommand {
   String toString() => 'Voice(${on ? 'on' : 'off'})';
 }
 
+enum ZoomAction { zoomIn, zoomOut, reset, max }
+
+/// "zoom in", "zoom out", "reset zoom" or "zoom 2".
+class ZoomCommand extends VoiceCommand {
+  const ZoomCommand(ZoomAction this.action) : level = null;
+  const ZoomCommand.to(double this.level) : action = null;
+  final ZoomAction? action;
+  final double? level;
+
+  @override
+  bool operator ==(Object other) => other is ZoomCommand && other.action == action && other.level == level;
+  @override
+  int get hashCode => Object.hash(5, action, level);
+  @override
+  String toString() => 'Zoom(${action?.name ?? level})';
+}
+
+enum SettingAction {
+  slower, faster, biggerText, smallerText, darkMode, lightMode, offlineOn, offlineOff, language, palette,
+}
+
+/// Changes a setting by voice: "speak slower", "bigger text", "dark mode",
+/// "change language to Sinhala", "use the glass theme".
+class SettingCommand extends VoiceCommand {
+  const SettingCommand(this.action, [this.value]);
+  final SettingAction action;
+
+  /// The language name or colour theme name, for those actions.
+  final String? value;
+
+  @override
+  bool operator ==(Object other) => other is SettingCommand && other.action == action && other.value == value;
+  @override
+  int get hashCode => Object.hash(6, action, value);
+  @override
+  String toString() => 'Setting(${action.name}${value == null ? '' : ' $value'})';
+}
+
 class HelpCommand extends VoiceCommand {
   const HelpCommand();
   @override

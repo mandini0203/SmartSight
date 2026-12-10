@@ -1,8 +1,9 @@
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:go_router/go_router.dart';
 
+import '../../core/l10n/l10n.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/app_dependencies.dart';
 import '../../core/camera/frame_source.dart';
@@ -99,12 +100,13 @@ class _RegisterItemScreenState extends State<RegisterItemScreen> {
           key: const Key('item-name-field'),
           controller: _name,
           style: const TextStyle(fontSize: 18),
-          decoration: const InputDecoration(labelText: 'Item name', hintText: 'For example: my blue phone'),
+          decoration: InputDecoration(labelText: context.tr('Item name'), hintText: context.tr('For example: my blue phone')),
         ),
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
+          isExpanded: true,
           initialValue: _label,
-          decoration: const InputDecoration(labelText: 'Item type'),
+          decoration: InputDecoration(labelText: context.tr('Item type')),
           items: [
             for (final e in kRegistrableItemTypes.entries)
               DropdownMenuItem(value: e.key, child: Text(e.value, style: const TextStyle(fontSize: 18))),
@@ -137,7 +139,7 @@ class _RegisterItemScreenState extends State<RegisterItemScreen> {
           Card(
             child: ListTile(
               leading: Semantics(
-                label: 'Reference photo ${i + 1}',
+                label: context.tr('Reference photo ${i + 1}'),
                 image: true,
                 child: SizedBox(
                   width: 64,

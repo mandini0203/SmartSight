@@ -1,9 +1,13 @@
-import 'package:flutter/material.dart';
+import 'dart:ui' show ImageFilter;
+
+import 'package:flutter/material.dart' hide Text;
 import 'package:go_router/go_router.dart';
 
+import '../../core/l10n/l10n.dart';
 import '../../app/theme.dart';
 import '../../core/app_dependencies.dart';
 import 'backend_banner.dart';
+import 'glass.dart';
 import 'voice_bar.dart';
 
 /// Common page layout: header (logo, voice switch, page title), backend
@@ -15,6 +19,7 @@ class AppScaffold extends StatelessWidget {
     required this.children,
     this.actions,
     this.showBackendBanner = true,
+    this.titleAction,
   });
 
   final String title;
@@ -22,51 +27,71 @@ class AppScaffold extends StatelessWidget {
   final List<Widget>? actions;
   final bool showBackendBanner;
 
+  /// A small button at the right end of the title line, e.g. a help button.
+  final Widget? titleAction;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final size = DisplaySize.of(context);
-    final titleStyle =
-        Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800, color: scheme.onSurface);
+    final titleStyle = Theme.of(
+      context,
+    ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800, color: scheme.onSurface);
     // The title band grows with the system text size.
-    final titleHeight = MediaQuery.textScalerOf(context).scale(titleStyle?.fontSize ?? 28) * 1.35 + size.gap * 1.5;
-    return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 12,
-        toolbarHeight: size.headerHeight,
-        title: const AppLogo(),
-        actions: [...?actions, const VoiceToggleButton(), const SizedBox(width: 8)],
-        bottom: PreferredSize(
-          preferredSize: Size.fromHeight(titleHeight),
-          child: Container(
-            width: double.infinity,
-            padding: EdgeInsets.fromLTRB(16, size.gap * 0.7, 16, size.gap * 0.8),
-            decoration: BoxDecoration(
-              color: scheme.surface,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            ),
-            child: Semantics(
-              header: true,
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: titleStyle,
+    final textHeight = MediaQuery.textScalerOf(context).scale(titleStyle?.fontSize ?? 28) * 1.35;
+    // A title button keeps a full 48-point tap target.
+    final titleHeight = (titleAction == null || textHeight >= 48 ? textHeight : 48) + size.gap * 1.5;
+    final glass = GlassStyle.of(context);
+    return GlassBackdrop(
+      child: Scaffold(
+        // In the Glass theme the page scrolls under the frosted header and bar.
+        extendBodyBehindAppBar: glass.enabled,
+        extendBody: glass.enabled,
+        appBar: AppBar(
+          flexibleSpace: glass.enabled
+              ? ClipRect(
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                    child: const SizedBox.expand(),
+                  ),
+                )
+              : null,
+          titleSpacing: 12,
+          toolbarHeight: size.headerHeight,
+          title: const AppLogo(),
+          actions: [...?actions, const VoiceToggleButton(), const SizedBox(width: 8)],
+          bottom: PreferredSize(
+            preferredSize: Size.fromHeight(titleHeight),
+            child: Container(
+              width: double.infinity,
+              padding: EdgeInsets.fromLTRB(16, size.gap * 0.7, 16, size.gap * 0.8),
+              decoration: BoxDecoration(
+                color: glass.enabled ? glass.fill : scheme.surface,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                border: glass.enabled ? Border(top: BorderSide(color: glass.edge, width: 1.2)) : null,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: titleStyle),
+                    ),
+                  ),
+                  ?titleAction,
+                ],
               ),
             ),
           ),
         ),
-      ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-          children: [
-            if (showBackendBanner) const BackendBanner(),
-            ...children,
-          ],
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+            children: [if (showBackendBanner) const BackendBanner(), ...children],
+          ),
         ),
+        bottomNavigationBar: const VoiceBar(),
       ),
-      bottomNavigationBar: const VoiceBar(),
     );
   }
 }
@@ -83,7 +108,7 @@ class AppLogo extends StatelessWidget {
     final style = TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: 0.3, color: onBar);
     return Semantics(
       button: true,
-      label: 'SmartSight logo, go to home',
+      label: context.tr('SmartSight logo, go to home'),
       excludeSemantics: true,
       child: InkWell(
         key: const Key('app-logo'),
@@ -109,10 +134,16 @@ class AppLogo extends StatelessWidget {
                   // mistaken for a page title.
                   child: RichText(
                     textScaler: MediaQuery.textScalerOf(context),
-                    text: TextSpan(style: style, children: [
-                      const TextSpan(text: 'Smart'),
-                      TextSpan(text: 'Sight', style: TextStyle(fontWeight: FontWeight.w400, color: onBar)),
-                    ]),
+                    text: TextSpan(
+                      style: style,
+                      children: [
+                        const TextSpan(text: 'Smart'),
+                        TextSpan(
+                          text: 'Sight',
+                          style: TextStyle(fontWeight: FontWeight.w400, color: onBar),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -139,11 +170,11 @@ class VoiceToggleButton extends StatelessWidget {
         final on = deps.voiceEnabled;
         return Semantics(
           toggled: on,
-          label: 'Voice',
-          hint: on ? 'Double tap to switch the voice off' : 'Double tap to switch the voice on',
+          label: context.tr('Voice'),
+          hint: context.tr(on ? 'Double tap to switch the voice off' : 'Double tap to switch the voice on'),
           excludeSemantics: true,
           child: Tooltip(
-            message: on ? 'Voice is on' : 'Voice is off',
+            message: context.tr(on ? 'Voice is on' : 'Voice is off'),
             child: Material(
               key: const Key('voice-toggle'),
               color: on ? scheme.onPrimary : Colors.transparent,
@@ -158,8 +189,11 @@ class VoiceToggleButton extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(on ? Icons.volume_up : Icons.volume_off,
-                            color: on ? scheme.primary : scheme.onPrimary, size: DisplaySize.of(context).iconSize),
+                        Icon(
+                          on ? Icons.volume_up : Icons.volume_off,
+                          color: on ? scheme.primary : scheme.onPrimary,
+                          size: DisplaySize.of(context).iconSize,
+                        ),
                         const SizedBox(width: 6),
                         Text(
                           on ? 'Voice on' : 'Voice off',
@@ -203,8 +237,7 @@ class SectionHeading extends StatelessWidget {
           Expanded(
             child: Semantics(
               header: true,
-              child: Text(text,
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+              child: Text(text, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
             ),
           ),
         ],

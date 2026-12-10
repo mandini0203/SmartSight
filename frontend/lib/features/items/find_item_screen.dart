@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
+import '../../core/l10n/l10n.dart';
 import '../../core/api/models.dart';
 import '../../core/camera/frame_source.dart';
 import '../../core/feedback/haptics.dart';
@@ -79,7 +80,6 @@ class _FindItemScreenState extends State<FindItemScreen> with AnalysisScreenMixi
             'Matcher: ${r.matcher.description}',
             if (_refs != null) 'Compared with ${_refs!.length} reference photos.',
           ]),
-        const ProvenanceNote([kSafetyNote]),
       ],
     );
   }

@@ -4,10 +4,12 @@ COCO-pretrained YOLOv8 has no "door" or "exit sign" class, so this component
 is separate from the main detector:
 
 * ``YoloWorldDoorSignDetector`` - pretrained open-vocabulary YOLOv8-World
-  (``yolov8s-worldv2.pt``) prompted with the text classes "door" and
-  "exit sign" (CLIP text embeddings computed once at load). Not fine-tuned.
-  Every box is then checked with transparent colour/shape rules, and the final
-  confidence combines both.
+  (``yolov8s-worldv2.pt``) prompted with "door", "exit sign", toilet signs and
+  the male / female toilet symbols (CLIP text embeddings computed once at
+  load). Not fine-tuned. Every box is then checked with transparent
+  colour/shape rules, and the final confidence combines both. A "symbol" box
+  must look like a flat, two-tone pictogram, so real people are not taken for
+  toilet symbols.
 * ``HeuristicExitSignDetector`` - OpenCV-only fallback that finds bright,
   saturated green or red rectangles typical of illuminated exit signs. It does
   not detect doors.
@@ -33,7 +35,15 @@ from app.services.interfaces import DoorSignDetector, RawSignCandidate  # noqa: 
 
 logger = logging.getLogger("smartsight.signs")
 
-PROMPTS = {"exit sign": "exit_sign", "door": "door"}
+PROMPTS = {
+    "exit sign": "exit_sign",
+    "door": "door",
+    "restroom sign": "restroom_sign",
+    "toilet sign": "restroom_sign",
+    "male toilet symbol": "men",
+    "female toilet symbol": "women",
+}
+SYMBOL_GENDER = {"men", "women"}
 
 
 def sign_colour_evidence(rgb_patch: np.ndarray) -> tuple[float, str | None, list[str]]:
@@ -69,6 +79,63 @@ def _aspect_score_door(w: float, h: float, frame_h: int) -> tuple[float, list[st
     ev = [f"height/width ratio {ar:.1f} ({'typical' if ok else 'atypical'} for a door)",
           f"spans {tall:.0%} of the image height"]
     return (1.0 if ok else 0.5) * (1.0 if tall >= 0.3 else 0.7), ev
+
+
+def pictogram_evidence(rgb_patch: np.ndarray) -> tuple[float, list[str]]:
+    """How much a region looks like a printed pictogram: two flat colours with
+    strong contrast (a white figure on blue, a black figure on white), unlike
+    a photo of a real person."""
+    if rgb_patch.size == 0 or min(rgb_patch.shape[:2]) < 6:
+        return 0.0, ["region too small"]
+    grey = cv2.cvtColor(cv2.resize(rgb_patch, (48, 48), interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2GRAY)
+    _, mask = cv2.threshold(grey, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    fg, bg = grey[mask > 0].astype(float), grey[mask == 0].astype(float)
+    if fg.size < 20 or bg.size < 20:
+        return 0.0, ["no clear figure on a background"]
+    contrast = abs(fg.mean() - bg.mean())
+    spread = (fg.std() * fg.size + bg.std() * bg.size) / grey.size
+    score = float(np.clip((contrast - 40) / 80, 0, 1) * np.clip(1 - (spread - 12) / 30, 0, 1))
+    return score, [f"two-tone contrast {contrast:.0f}, texture {spread:.0f} "
+                   f"({'pictogram-like' if score >= 0.4 else 'not pictogram-like'})"]
+
+
+def _iou(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> float:
+    w = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    h = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = w * h
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def _near(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> bool:
+    """Boxes that touch or overlap once each is grown by half its size."""
+    def grow(r):
+        dx, dy = (r[2] - r[0]) / 2, (r[3] - r[1]) / 2
+        return r[0] - dx, r[1] - dy, r[2] + dx, r[3] + dy
+    g, k = grow(a), grow(b)
+    return g[0] < k[2] and k[0] < g[2] and g[1] < k[3] and k[1] < g[3]
+
+
+def merge_restroom(cands: list[RawSignCandidate]) -> list[RawSignCandidate]:
+    """One toilet sign per place: overlapping "restroom sign" / "toilet sign"
+    boxes become one, and a nearby male or female symbol says whose it is
+    (both symbols together: men and women)."""
+    signs = [c for c in cands if c.kind == "restroom_sign"]
+    others = [c for c in cands if c.kind != "restroom_sign"]
+    merged: list[RawSignCandidate] = []
+    for c in sorted(signs, key=lambda c: -c.confidence):
+        same = next((m for m in merged if _iou(m.box, c.box) > 0.3 or _near(m.box, c.box)), None)
+        if same is None:
+            merged.append(c)
+            continue
+        same.box = (min(same.box[0], c.box[0]), min(same.box[1], c.box[1]),
+                    max(same.box[2], c.box[2]), max(same.box[3], c.box[3]))
+        same.evidence += [e for e in c.evidence if e not in same.evidence]
+        genders = {g for g in (same.restroom, c.restroom) if g}
+        if genders:
+            same.restroom = "men_and_women" if len(genders) > 1 or "men_and_women" in genders else genders.pop()
+        same.confidence = max(same.confidence, c.confidence)
+    return others + merged
 
 
 class YoloWorldDoorSignDetector(DoorSignDetector):
@@ -114,14 +181,14 @@ class YoloWorldDoorSignDetector(DoorSignDetector):
             version=self.model_path.stem,
             is_trained_model=True,
             description=(
-                "Pretrained open-vocabulary YOLOv8-World prompted with 'door' and 'exit sign' "
-                "(not fine-tuned), verified by colour and shape rules."
+                "Pretrained open-vocabulary YOLOv8-World prompted with doors, exit signs and toilet signs "
+                "(not fine-tuned), checked by colour and shape rules."
             ),
         )
 
     @property
     def supported_kinds(self) -> list[str]:
-        return ["exit_sign", "door"]
+        return ["exit_sign", "door", "restroom_sign"]
 
     def is_ready(self) -> bool:
         return self._model is not None
@@ -147,7 +214,21 @@ class YoloWorldDoorSignDetector(DoorSignDetector):
             det_conf = float(p)
             evidence = [f"YOLO-World '{self._names[int(c)]}' score {det_conf:.2f}"]
             colour = None
-            if kind == "exit_sign":
+            restroom = None
+            if kind in SYMBOL_GENDER:
+                patch = image[int(y1):int(np.ceil(y2)), int(x1):int(np.ceil(x2))]
+                pscore, pev = pictogram_evidence(patch)
+                evidence += pev
+                if pscore < 0.4:
+                    continue  # most likely a real person, not a printed symbol
+                restroom, kind = kind, "restroom_sign"
+                combined = det_conf * (0.5 + 0.5 * pscore)
+            elif kind == "restroom_sign":
+                patch = image[int(y1):int(np.ceil(y2)), int(x1):int(np.ceil(x2))]
+                pscore, pev = pictogram_evidence(patch)
+                evidence += pev
+                combined = det_conf * (0.6 + 0.4 * pscore)
+            elif kind == "exit_sign":
                 patch = image[int(y1):int(np.ceil(y2)), int(x1):int(np.ceil(x2))]
                 cscore, colour, cev = sign_colour_evidence(patch)
                 ascore, aev = _aspect_score_exit(x2 - x1, y2 - y1)
@@ -161,7 +242,8 @@ class YoloWorldDoorSignDetector(DoorSignDetector):
                 evidence += aev
                 combined = det_conf * (0.5 + 0.5 * ascore)
             out.append(RawSignCandidate(kind, round(float(min(combined, 0.95)), 2), round(det_conf, 3),
-                                        (x1, y1, x2, y2), evidence, colour))
+                                        (x1, y1, x2, y2), evidence, colour, restroom=restroom))
+        out = merge_restroom(out)
         out.sort(key=lambda c: c.confidence, reverse=True)
         return out
 

@@ -85,11 +85,14 @@ RULES: list[Rule] = [
     # find exit / door
     _r("exit_word", Intent.FIND_EXIT, r"\b(exit|exits|way out|fire escape)\b", 0.9),
     _r("leave_room", Intent.FIND_EXIT, r"\b(get out|leave (the|this) (room|building)|go outside)\b", 0.7),
+    _r("exit_phrases", Intent.FIND_EXIT, r"\b(how do i (get out|leave)|where can i (get out|leave)|way outside)\b", 0.8),
     _r("door_word", Intent.FIND_EXIT, r"\b(door|doors|doorway|entrance)\b", 0.7),
     # find seat
     _r("sit_word", Intent.FIND_SEAT, r"\b(sit|sit down|sitting)\b", 0.9),
     _r("seat_word", Intent.FIND_SEAT, r"\b(seat|seats|empty chair|free chair|vacant)\b", 0.8),
     _r("seat_object", Intent.FIND_SEAT, r"\b(chair|chairs|sofa|couch|bench|stool)\b", 0.5),
+    _r("seat_phrases", Intent.FIND_SEAT, r"\b(anyone sitting|anybody sitting|someone sitting|place to sit|somewhere to sit|"
+       r"empty spot|free spot|is (this|that|the) (seat|chair|place|spot) (free|taken|empty|available|occupied))\b", 0.9),
     # colour
     _r("colour_word", Intent.IDENTIFY_COLOUR, r"\b(colou?r|colou?rs|shade)\b", 1.0),
     _r("colour_names", Intent.IDENTIFY_COLOUR, r"\bis (it|this|that) (red|blue|green|black|white|yellow|grey|gray|brown|pink|purple|orange)\b", 0.8),
@@ -97,8 +100,14 @@ RULES: list[Rule] = [
     _r("describe", Intent.DESCRIBE_SURROUNDINGS, r"\b(describe|surroundings|around me|look around)\b", 1.0),
     _r("what_see", Intent.DESCRIBE_SURROUNDINGS, r"\bwhat( do| can)?( you)? see\b|\bwhat is (in front of me|here|around)\b", 1.0),
     _r("where_am_i", Intent.DESCRIBE_SURROUNDINGS, r"\b(where am i|what is near me|scan the room|what is ahead)\b", 0.8),
+    _r("describe_phrases", Intent.DESCRIBE_SURROUNDINGS, r"\b(what am i looking at|what is (that|there|over there)|"
+       r"tell me what (you see|is there|is here)|anything (ahead|in front)|in front of me|obstacles?|"
+       r"is the (way|path) clear|what is going on)\b", 0.9),
     # signs
-    _r("signs", Intent.READ_SIGNS, r"\b(sign|signs|signage)\b", 0.7),
+    _r("signs", Intent.READ_SIGNS, r"\b(sign|signs|signage|notice|board)\b", 0.7),
+    _r("toilet_word", Intent.READ_SIGNS, r"\b(toilet|toilets|bathroom|bathrooms|washroom|washrooms|restroom|restrooms|"
+       r"loo|lavatory|ladies room|mens room|gents|wc)\b", 1.0),
+    _r("read_text", Intent.READ_SIGNS, r"\b(read|what does (it|that|this|the sign) say|what is written|writing|text)\b", 0.9),
     # find object (needs an object slot)
     _r("find_verb", Intent.FIND_OBJECT, r"\b(find|locate|look for|search for|where is|where are|lost|misplaced|can not find|seen my)\b", 0.6),
 ]
@@ -201,6 +210,10 @@ class RuleBasedIntentResolver(IntentResolver):
             # "what colour is my bag" -> colour of that object, not a search.
             scores[Intent.FIND_OBJECT] -= 0.4
             matched.append("colour_overrides_find")
+        if "toilet_word" in matched and Intent.FIND_OBJECT in scores:
+            # "where is the toilet": the washroom is found by its sign, not the bowl.
+            scores.pop(Intent.FIND_OBJECT)
+            matched.append("toilet_means_signs")
         if Intent.FIND_SEAT in scores and phrase in SEAT_WORDS and Intent.FIND_OBJECT in scores:
             scores[Intent.FIND_OBJECT] -= 0.4
             matched.append("seat_object_prefers_seat")
@@ -242,7 +255,8 @@ class RuleBasedIntentResolver(IntentResolver):
             Intent.FIND_SEAT: "Looking for a place to sit.",
             Intent.IDENTIFY_COLOUR: "Point the camera at the object to identify its colour.",
             Intent.DESCRIBE_SURROUNDINGS: "Describing your surroundings.",
-            Intent.READ_SIGNS: "Looking for exit signs and doors.",
+            Intent.READ_SIGNS: ("Looking for toilet signs." if "toilet_word" in matched
+                                else "Reading signs, and looking for exits, toilets and doors."),
         }
         return self._response(ResolutionStatus.RESOLVED, top, slots, confidence, matched, alternatives,
                               text, messages[top])

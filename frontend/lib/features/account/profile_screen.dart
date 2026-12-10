@@ -1,6 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:go_router/go_router.dart';
 
+import '../../core/l10n/l10n.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/app_dependencies.dart';
 import '../../core/auth/profile.dart';

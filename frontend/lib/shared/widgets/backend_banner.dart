@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
+import '../../core/l10n/l10n.dart';
 import '../../core/app_dependencies.dart';
 import '../../core/backend_monitor.dart';
 
@@ -9,12 +10,18 @@ class BackendBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final monitor = AppScope.of(context).backend;
+    final deps = AppScope.of(context);
+    final monitor = deps.backend;
     return ListenableBuilder(
-      listenable: monitor,
+      listenable: Listenable.merge([monitor, deps.settings]),
       builder: (context, _) {
         final scheme = Theme.of(context).colorScheme;
         final (String? text, Color? bg, Color? fg) = switch (monitor.state) {
+          BackendState.offline when deps.offlineMode => (
+              'Offline mode: Smart Scan works on this phone. Other features need the server.',
+              scheme.secondaryContainer,
+              scheme.onSecondaryContainer,
+            ),
           BackendState.offline => (
               'Server unavailable. Camera analysis is paused.',
               scheme.errorContainer,

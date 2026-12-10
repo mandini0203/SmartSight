@@ -1,3 +1,4 @@
+import 'dart:async';
 // Test doubles for device services. These exist only in tests; the app never
 // uses them, and none of them fabricate detections — API responses come from
 // fixtures recorded from the real backend (see test/fixtures/README.md).
@@ -10,12 +11,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:smartsight/core/offline/on_device_models.dart';
 import 'package:smartsight/core/api/api_client.dart';
 import 'package:smartsight/core/app_dependencies.dart';
 import 'package:smartsight/core/auth/google_auth.dart';
 import 'package:smartsight/core/auth/token_store.dart';
 import 'package:smartsight/core/camera/frame_source.dart';
 import 'package:smartsight/core/config/settings_controller.dart';
+import 'package:smartsight/core/feedback/earcons.dart';
 import 'package:smartsight/core/feedback/haptics.dart';
 import 'package:smartsight/core/feedback/speech_output.dart';
 import 'package:smartsight/core/permissions/permission_service.dart';
@@ -29,8 +32,17 @@ class FakeSpeechInput implements SpeechInput {
   @override
   Future<bool> initialise() async => true;
   @override
-  Future<String?> listenOnce({Duration timeout = const Duration(seconds: 8)}) async =>
-      queue.isEmpty ? null : queue.removeAt(0);
+  Future<String?> listenOnce({Duration timeout = const Duration(seconds: 8)}) async {
+    final p = pending;
+    if (p != null) {
+      pending = null;
+      return p.future;
+    }
+    return queue.isEmpty ? null : queue.removeAt(0);
+  }
+
+  /// An answer the test gives later, to see the app while it listens.
+  Completer<String?>? pending;
   @override
   Future<void> cancel() async {}
 }
@@ -45,6 +57,14 @@ class FakeSpeechOutput implements SpeechOutput {
   Future<void> stop() async {}
   @override
   Future<void> setRate(double rate) async {}
+}
+
+class FakeEarcons implements Earcons {
+  final List<String> played = [];
+  @override
+  Future<void> listenStart() async => played.add('start');
+  @override
+  Future<void> listenEnd() async => played.add('end');
 }
 
 class FakeHaptics implements Haptics {
@@ -74,6 +94,18 @@ class FakeFrameSource extends FrameSource {
   int captures = 0;
   Duration captureDelay = Duration.zero;
 
+  double currentZoom = 1;
+  double highestZoom = 6;
+  @override
+  double get zoom => currentZoom;
+  @override
+  double get maxZoom => highestZoom;
+  @override
+  Future<void> setZoom(double value) async {
+    currentZoom = value.clamp(minZoom, maxZoom);
+    notifyListeners();
+  }
+
   @override
   CameraState get state => _state;
   @override
@@ -89,7 +121,7 @@ class FakeFrameSource extends FrameSource {
     if (captureDelay > Duration.zero) await Future<void>.delayed(captureDelay);
     captures++;
     return CapturedFrame(
-        jpeg: Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xD9]), capturedAt: now(), id: 'test$captures');
+        jpeg: Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xD9]), capturedAt: now(), id: 'test$captures', zoom: currentZoom);
   }
 
   @override
@@ -172,6 +204,9 @@ http.Response fixtureResponse(String name) {
 /// Routes requests to recorded fixtures. Records request paths for assertions.
 class FixtureBackend {
   final List<String> requests = [];
+
+  /// Bodies sent to /api/v1/intent/resolve.
+  final List<Map> intentBodies = [];
   final List<http.BaseRequest> raw = [];
   bool offline = false;
 
@@ -205,7 +240,9 @@ class FixtureBackend {
           case '/api/v1/items/check-reference':
             return fixtureResponse('items_check_reference');
           case '/api/v1/intent/resolve':
-            final text = (jsonDecode(request.body) as Map)['text'] as String;
+            final body = jsonDecode(request.body) as Map;
+            intentBodies.add(body);
+            final text = body['text'] as String;
             if (text.contains('keys')) return fixtureResponse('intent_keys');
             if (text.trim() == 'find') return fixtureResponse('intent_clarify');
             return fixtureResponse('intent_find_phone');
@@ -228,9 +265,14 @@ class TestEnv {
       items: items,
       tokenStore: tokens,
       googleAuth: google,
+      onDevice: onDevice,
+      earcons: earcons,
       clock: clock,
     );
   }
+
+  final onDevice = FakeOnDeviceModels();
+  final earcons = FakeEarcons();
 
   final settings = SettingsController(const AppSettings(backendUrl: 'http://backend.test'));
   final backend = FixtureBackend();
@@ -268,4 +310,24 @@ void usePhoneScreen(WidgetTester tester) {
   tester.view.physicalSize = const Size(1080, 2400);
   tester.view.devicePixelRatio = 1080 / 412;
   addTearDown(tester.view.reset);
+}
+
+/// Bundled models with scripted boxes per model.
+class FakeOnDeviceModels implements OnDeviceModels {
+  final Map<OnDeviceModel, List<OnDeviceBox>> boxes = {};
+  int width = 1000, height = 800;
+  bool fails = false;
+  int loads = 0, detections = 0;
+
+  @override
+  Future<void> load() async {
+    loads++;
+    if (fails) throw StateError('no model');
+  }
+
+  @override
+  Future<OnDeviceOutput> detect(OnDeviceModel model, Uint8List jpeg) async {
+    detections++;
+    return OnDeviceOutput(width, height, boxes[model] ?? const [], 5);
+  }
 }

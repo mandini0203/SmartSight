@@ -25,6 +25,8 @@ class ResolutionStatus(str, Enum):
 class IntentRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=500, description="Recognised speech or typed text.")
     locale: str = Field("en", max_length=16)
+    use_model: bool = Field(
+        False, description="Also use the pretrained sentence model (if loaded). False = rules only.")
 
     @field_validator("text")
     @classmethod

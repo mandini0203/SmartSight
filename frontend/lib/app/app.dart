@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/actions/command_dispatcher.dart';
 import '../core/app_dependencies.dart';
+import '../core/l10n/l10n.dart';
 import 'router.dart';
 import 'theme.dart';
 
@@ -72,13 +74,16 @@ class _SmartSightAppState extends State<SmartSightApp> with WidgetsBindingObserv
             theme: buildTheme(Brightness.light, palette: s.colourPalette, size: s.displaySize),
             darkTheme: buildTheme(Brightness.dark, palette: s.colourPalette, size: s.displaySize),
             themeMode: s.themeMode,
+            locale: Locale(s.language.code),
+            supportedLocales: [for (final l in AppLanguage.values) Locale(l.code)],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
             routerConfig: _router,
             // Screen size setting: scales the phone's own text size.
             builder: (context, child) {
               final mq = MediaQuery.of(context);
               return MediaQuery(
                 data: mq.copyWith(textScaler: ScaledTextScaler(mq.textScaler, s.displaySize.textFactor)),
-                child: child!,
+                child: LanguageScope(language: s.language, child: child!),
               );
             },
           );

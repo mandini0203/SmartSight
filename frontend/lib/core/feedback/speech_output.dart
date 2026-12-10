@@ -2,6 +2,8 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
+import '../l10n/l10n.dart';
+
 /// How spoken feedback is delivered.
 enum SpeechMode {
   /// Screen-reader announcements when TalkBack is on, otherwise the app voice.
@@ -33,17 +35,37 @@ class DeviceSpeechOutput implements SpeechOutput {
   final bool Function() screenReaderActive;
   final FlutterTts _tts = FlutterTts();
   bool _ready = false;
+  AppLanguage? _voiceFor;
+  bool _translate = false;
 
   Future<void> _init() async {
-    if (_ready) return;
+    if (!_ready) {
+      try {
+        await _tts.awaitSpeakCompletion(false);
+      } catch (_) {}
+      _ready = true;
+    }
+    final language = L10n.current;
+    if (_voiceFor == language) return;
+    _voiceFor = language;
+    _translate = false;
     try {
-      await _tts.awaitSpeakCompletion(false);
-      await _tts.setLanguage('en-GB');
+      for (final tag in [language.voice, ?language.alternativeVoice]) {
+        if (language == AppLanguage.english || await _tts.isLanguageAvailable(tag) == true) {
+          await _tts.setLanguage(tag);
+          _translate = true;
+          return;
+        }
+      }
+      // No voice for this language on the phone: speak English instead of
+      // letting an English voice read text it cannot pronounce.
+      await _tts.setLanguage(AppLanguage.english.voice);
     } catch (_) {
       // Fall back to the engine's default voice.
     }
-    _ready = true;
   }
+
+  String _spoken(String text) => _translate ? L10n.tr(text) : text;
 
   bool get _useScreenReader {
     return switch (modeProvider()) {
@@ -59,13 +81,13 @@ class DeviceSpeechOutput implements SpeechOutput {
     if (_useScreenReader) {
       final view = WidgetsBinding.instance.platformDispatcher.implicitView;
       if (view != null) {
-        await SemanticsService.sendAnnouncement(view, text, TextDirection.ltr);
+        await SemanticsService.sendAnnouncement(view, L10n.tr(text), TextDirection.ltr);
       }
       return;
     }
     await _init();
     if (interrupt) await _tts.stop();
-    await _tts.speak(text);
+    await _tts.speak(_spoken(text));
   }
 
   @override
@@ -82,7 +104,7 @@ class DeviceSpeechOutput implements SpeechOutput {
     await _tts.stop();
     await _tts.awaitSpeakCompletion(true);
     try {
-      await _tts.speak(text);
+      await _tts.speak(_spoken(text));
     } finally {
       await _tts.awaitSpeakCompletion(false);
     }

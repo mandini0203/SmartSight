@@ -22,6 +22,7 @@ from app.services.colour.kmeans_lab import KMeansLabColourIdentifier
 from app.services.context.rule_based import RuleBasedContextReasoner
 from app.services.detection.yolo_detector import YoloV8Detector
 from app.services.distance import KnownSizeDistanceEstimator
+from app.services.intent.embedding import HybridIntentResolver, SentenceEncoder
 from app.services.intent.rule_based import RuleBasedIntentResolver
 from app.services.interfaces import (
     ColourIdentifier,
@@ -33,7 +34,9 @@ from app.services.interfaces import (
     PersonalItemMatcher,
 )
 from app.services.items.matcher import ClassicalItemMatcher, EmbeddingItemMatcher
+from app.services.seats.occupancy import SeatOccupancyDetector, load_seat_detector
 from app.services.signs.detector import HeuristicExitSignDetector, YoloWorldDoorSignDetector
+from app.services.signs.text_reader import SignTextReader
 
 logger = logging.getLogger("smartsight.registry")
 T = TypeVar("T")
@@ -82,6 +85,9 @@ class Services:
     colour: ColourIdentifier
     matcher: PersonalItemMatcher
     gate: InferenceGate
+    seat_occupancy: SeatOccupancyDetector | None = None
+    sign_text: SignTextReader | None = None
+    intent_model: HybridIntentResolver | None = None
     load_errors: dict[str, str] = field(default_factory=dict)
 
 
@@ -117,6 +123,22 @@ def build_services(settings: Settings) -> Services:
     else:
         door_sign = HeuristicExitSignDetector()
 
+    sign_text = None
+    if settings.sign_text_reader_enabled:
+        sign_text = SignTextReader(settings.sign_text_min_confidence)
+        sign_text.load()
+        if sign_text.load_error:
+            errors["sign_text"] = f"{sign_text.load_error}; signs are found without reading their text"
+            sign_text = None
+
+    intent_model = None
+    if settings.intent_model_enabled:
+        intent_model = HybridIntentResolver(RuleBasedIntentResolver(), SentenceEncoder(settings.intent_model_dir))
+        intent_model.load()
+        if not intent_model.is_ready():
+            errors["intent_model"] = f"{intent_model.load_error}; requests are understood by the rules only"
+            intent_model = None
+
     matcher: PersonalItemMatcher
     if settings.item_matcher == "embedding":
         emb = EmbeddingItemMatcher(str(settings.model_path.parent / "torch" / "hub"))
@@ -129,11 +151,26 @@ def build_services(settings: Settings) -> Services:
     else:
         matcher = ClassicalItemMatcher()
 
+    seat_occupancy = None
+    if settings.seat_occupancy_backend == "trained":
+        seat_occupancy = load_seat_detector(
+            settings.seat_occupancy_model_path, confidence=settings.seat_occupancy_confidence,
+            iou=settings.detection_iou, image_size=settings.detection_image_size,
+            device=settings.inference_device,
+        )
+        if seat_occupancy.load_error:
+            errors["seat_occupancy"] = f"{seat_occupancy.load_error}; using seat rules only"
+            seat_occupancy = None
+        elif settings.warmup_on_startup:
+            seat_occupancy.warmup()
+
     distance = (
         KnownSizeDistanceEstimator(settings.camera_fov_degrees)
         if settings.distance_estimation_enabled else None
     )
     classes = detector.classes if detector.is_ready() else []
+    if intent_model:
+        intent_model.rules = RuleBasedIntentResolver(classes)
     for name, msg in errors.items():
         logger.warning("%s: %s", name, msg)
 
@@ -141,6 +178,7 @@ def build_services(settings: Settings) -> Services:
         settings=settings,
         detector=detector,
         door_sign=door_sign,
+        sign_text=sign_text,
         distance=distance,
         context=RuleBasedContextReasoner(distance, settings.camera_fov_degrees, classes),
         intent=RuleBasedIntentResolver(classes),
@@ -148,4 +186,6 @@ def build_services(settings: Settings) -> Services:
         matcher=matcher,
         gate=InferenceGate(timeout_s=settings.inference_timeout_seconds),
         load_errors=errors,
+        seat_occupancy=seat_occupancy,
+        intent_model=intent_model,
     )

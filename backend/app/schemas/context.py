@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from enum import Enum
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -24,12 +25,24 @@ class InputDetection(BaseModel):
     bbox: BoundingBox
 
 
+class SeatObservation(BaseModel):
+    """The trained seat-occupancy model's verdict on one of the detections."""
+
+    detection_id: int = Field(..., ge=0)
+    occupancy: Literal["occupied", "unoccupied", "with_object"]
+    confidence: float = Field(..., ge=0, le=1)
+
+
 class ContextRequest(BaseModel):
     frame: FrameInfo
     detections: list[InputDetection] = Field(default_factory=list, max_length=300)
     task: TaskType = TaskType.DESCRIBE_SURROUNDINGS
     target_label: str | None = Field(
         None, max_length=64, description="COCO label to look for when task is find_object."
+    )
+    seat_occupancy: list[SeatObservation] | None = Field(
+        None, max_length=100,
+        description="Trained seat-model verdicts. None: the model did not run, so rules decide.",
     )
 
 
@@ -58,6 +71,7 @@ class SeatStatus(str, Enum):
     LIKELY_OCCUPIED = "LIKELY_OCCUPIED"
     POTENTIALLY_UNOCCUPIED = "POTENTIALLY_UNOCCUPIED"
     UNCERTAIN = "UNCERTAIN"
+    HAS_OBJECT = "HAS_OBJECT"
 
 
 class SeatAssessment(BaseModel):
@@ -67,6 +81,7 @@ class SeatAssessment(BaseModel):
     confidence: float = Field(..., ge=0, le=1)
     evidence: list[str]
     position: RelativePosition
+    source: Literal["trained_model", "rules"] = "rules"
 
 
 class AnalysedObject(BaseModel):

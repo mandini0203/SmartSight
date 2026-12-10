@@ -118,12 +118,13 @@ class SmartSightApi {
   }
 
   // -------------------------------------------------------------- intent
-  Future<IntentResult> resolveIntent(String text) async {
+  /// [useModel]: also use the server's pretrained sentence model (if loaded).
+  Future<IntentResult> resolveIntent(String text, {bool useModel = false}) async {
     final j = await _json(
       () => _client.post(
         _u('/api/v1/intent/resolve'),
         headers: {'content-type': 'application/json'},
-        body: jsonEncode({'text': text}),
+        body: jsonEncode({'text': text, if (useModel) 'use_model': true}),
       ),
       requestTimeout,
     );

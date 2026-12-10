@@ -32,10 +32,12 @@ class StatusResponse(BaseModel):
     detector: ComponentStatus
     detector_model: ModelInfo | None
     door_sign: ComponentStatus
+    seat_occupancy: ComponentStatus | None
     item_matcher: ComponentStatus
     colour: ComponentStatus
     context: ComponentStatus
     intent: ComponentStatus
+    intent_model: ComponentStatus | None = None
     distance: ComponentStatus | None
     limits: dict[str, float]
     load_errors: dict[str, str]
@@ -60,11 +62,17 @@ def status(services: Services = Depends(get_services)) -> StatusResponse:
         detector_model=services.detector.info if det_ready else None,
         door_sign=ComponentStatus(ready=services.door_sign.is_ready(), component=services.door_sign.info,
                                   note=services.load_errors.get("door_sign")),
+        seat_occupancy=(
+            ComponentStatus(ready=True, component=services.seat_occupancy.info)
+            if services.seat_occupancy else None
+        ),
         item_matcher=ComponentStatus(ready=services.matcher.is_ready(), component=services.matcher.info,
                                      note=services.load_errors.get("item_matcher")),
         colour=ComponentStatus(ready=True, component=services.colour.info),
         context=ComponentStatus(ready=True, component=services.context.info),
         intent=ComponentStatus(ready=True, component=services.intent.info),
+        intent_model=(ComponentStatus(ready=True, component=services.intent_model.info)
+                      if services.intent_model else None),
         distance=ComponentStatus(ready=True, component=services.distance.info) if services.distance else None,
         limits={
             "max_upload_bytes": s.max_upload_bytes,
