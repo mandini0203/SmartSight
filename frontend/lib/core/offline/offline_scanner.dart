@@ -26,11 +26,13 @@ class OfflineScanner {
     final start = _clock();
     final objects = await models.detect(OnDeviceModel.objects, jpeg);
     final seatsRun = task == 'find_seat' || task == 'describe_surroundings';
-    var boxes = objects.boxes;
+    final minConf = OnDeviceModel.objects.confidence;
+    var boxes = [for (final b in objects.boxes) if (b.confidence >= minConf) b];
     List<_Verdict>? verdicts;
     if (seatsRun) {
       final seats = await models.detect(OnDeviceModel.seats, jpeg);
-      (boxes, verdicts) = mergeSeats(boxes, seats.boxes);
+      final weak = [for (final b in objects.boxes) if (b.confidence < minConf) b];
+      (boxes, verdicts) = mergeSeats(boxes, seats.boxes, weak: weak, seatConfidence: OnDeviceModel.seats.confidence);
     }
     final frame = {'width': objects.width, 'height': objects.height, 'frame_id': frameId};
     final dets = [
@@ -200,32 +202,97 @@ double _inter(OnDeviceBox a, OnDeviceBox b) {
   return math.max(w, 0.0) * math.max(h, 0.0);
 }
 
+// Each detector's threshold applies to a box it finds alone; a weaker box
+// counts when the other detector found the same seat.
+const _seatSupport = 0.20;
+const _detectorSupport = 0.15;
+const _weakPairMinSum = 0.50;
+const _weakPairMinIou = 0.50;
+const _duplicateIou = 0.6;
+const _duplicateInside = 0.95;
+const _matchContained = 0.85;
+
+double _iou(OnDeviceBox a, OnDeviceBox b) {
+  final inter = _inter(a, b);
+  return inter / math.max(a.area + b.area - inter, 1e-6);
+}
+
 double _matchScore(OnDeviceBox trained, OnDeviceBox seat) {
   final inter = _inter(trained, seat);
   if (inter <= 0) return 0;
   final iou = inter / (trained.area + seat.area - inter);
   final inside = inter / math.max(seat.area, 1e-6);
-  return iou >= 0.3 || (inside >= 0.7 && iou >= 0.15) ? iou : 0;
+  if (iou >= 0.3 || (inside >= 0.7 && iou >= 0.15)) return iou;
+  if (inter / math.max(trained.area, 1e-6) >= _matchContained) return 0.15;
+  return 0;
+}
+
+(int?, double) _bestMatch(OnDeviceBox s, List<OnDeviceBox> candidates) {
+  int? best;
+  var bestScore = 0.0;
+  for (final (i, d) in candidates.indexed) {
+    if (!_cocoSeats.contains(d.label) && d.label != 'seat') continue;
+    final score = _matchScore(s, d);
+    if (score > bestScore) {
+      best = i;
+      bestScore = score;
+    }
+  }
+  return (best, bestScore);
+}
+
+/// Most confident first; equal ones keep their order (as Python's sort).
+List<OnDeviceBox> _byConfidence(List<OnDeviceBox> boxes) {
+  final order = [for (var i = 0; i < boxes.length; i++) i]..sort((a, b) {
+      final c = boxes[b].confidence.compareTo(boxes[a].confidence);
+      return c != 0 ? c : a.compareTo(b);
+    });
+  return [for (final i in order) boxes[i]];
+}
+
+bool _isDuplicate(OnDeviceBox kept, OnDeviceBox d) =>
+    _iou(kept, d) >= _duplicateIou || (d.area < kept.area && _inter(kept, d) >= _duplicateInside * d.area);
+
+List<OnDeviceBox> _oneBoxPerSeat(List<OnDeviceBox> detections) {
+  final kept = <OnDeviceBox>[];
+  for (final d in _byConfidence(detections)) {
+    if (_cocoSeats.contains(d.label) && kept.any((k) => _cocoSeats.contains(k.label) && _isDuplicate(k, d))) continue;
+    kept.add(d);
+  }
+  return [for (final d in detections) if (kept.any((k) => identical(k, d))) d];
 }
 
 /// Links seat-model boxes to the detector's chairs, couches and benches; the
-/// rest become plain "seat"s.
-(List<OnDeviceBox>, List<_Verdict>) mergeSeats(List<OnDeviceBox> detections, List<OnDeviceBox> seats) {
-  final merged = [...detections];
+/// rest become plain "seat"s. Seat-model boxes below [seatConfidence] count
+/// only where the detector saw a seat; [weak] chairs, couches and benches
+/// count when the seat model confirms them. Every seat is one box.
+(List<OnDeviceBox>, List<_Verdict>) mergeSeats(
+  List<OnDeviceBox> detections,
+  List<OnDeviceBox> seats, {
+  List<OnDeviceBox> weak = const [],
+  double seatConfidence = 0,
+}) {
+  final merged = _oneBoxPerSeat(detections);
+  final weakSeats = [
+    for (final d in weak)
+      if (_cocoSeats.contains(d.label) && d.confidence >= _detectorSupport) d,
+  ];
   final verdicts = <_Verdict>[];
-  for (final s in [...seats]..sort((a, b) => b.confidence.compareTo(a.confidence))) {
-    int? best;
-    var bestScore = 0.0;
-    for (final (i, d) in merged.indexed) {
-      if (!_cocoSeats.contains(d.label) && d.label != 'seat') continue;
-      final score = _matchScore(s, d);
-      if (score > bestScore) {
-        best = i;
-        bestScore = score;
-      }
-    }
-    if (best == null || (merged[best].label == 'seat' && bestScore < 0.5)) {
+  final ordered = _byConfidence(seats);
+  for (final s in ordered.where((s) => s.confidence >= seatConfidence)) {
+    var (best, _) = _bestMatch(s, merged);
+    if (best == null) {
       merged.add(OnDeviceBox('seat', s.confidence, s.x1, s.y1, s.x2, s.y2));
+      best = merged.length - 1;
+    }
+    verdicts.add(_Verdict(best, s.label, s.confidence));
+  }
+  for (final s in ordered.where((s) => _seatSupport <= s.confidence && s.confidence < seatConfidence)) {
+    var (best, _) = _bestMatch(s, merged);
+    if (best == null) {
+      final (w, score) = _bestMatch(s, weakSeats);
+      if (w == null || score < _weakPairMinIou || s.confidence + weakSeats[w].confidence < _weakPairMinSum) continue;
+      merged.add(weakSeats.removeAt(w));
       best = merged.length - 1;
     }
     verdicts.add(_Verdict(best, s.label, s.confidence));
@@ -249,6 +316,14 @@ const _trainedStatus = {
   'unoccupied': 'POTENTIALLY_UNOCCUPIED',
   'with_object': 'HAS_OBJECT',
 };
+const _occupancyClasses = ['occupied', 'unoccupied', 'with_object'];
+// A chair the seat model judged: its verdict is weighed with what the detector
+// sees on the chair (as on the server).
+const _fusionModelWeight = 0.70;
+const _fusionWeakModelWeight = 0.60;
+const _fusionMinMargin = 0.04;
+const _fusionFreeMin = 0.45;
+const _fusionUnseenShare = 0.20;
 const _maxDescribed = 5;
 const _disclaimer = 'SmartSight gives assistive information from a single camera image. Results are '
     'estimates and can be wrong or incomplete. Keep using your cane, guide dog or other '
@@ -389,8 +464,12 @@ class _Reasoner {
     final out = <_Seat>[];
     for (final seat in objs.where((o) => _seatLabels.contains(o.label))) {
       final seen = byObject[seat.id];
-      if (seen != null && seen.isNotEmpty) {
+      if (seen != null && seen.isNotEmpty && _multiSeat.contains(seat.label)) {
         out.add(_trainedSeat(seat, seen, people));
+        continue;
+      }
+      if (seen != null && seen.isNotEmpty) {
+        out.add(_fusedSeat(seat, seen, people, belongings));
         continue;
       }
       final s = _ruleSeat(seat, people, belongings);
@@ -437,6 +516,105 @@ class _Reasoner {
         conf *= 0.8;
         evidence.add('the model is not confident that it is free');
       }
+      evidence.add('a person or object hidden from the camera cannot be ruled out');
+    } else if (status == 'HAS_OBJECT') {
+      evidence.add('something is on it; it may be in use or reserved');
+    }
+    return _Seat(seat, status, conf, evidence, 'trained_model');
+  }
+
+  static Map<String, double> _modelScores(List<_Verdict> seen) {
+    final scores = {for (final k in _occupancyClasses) k: 0.0};
+    for (final o in seen) {
+      scores[o.occupancy] = math.max(scores[o.occupancy]!, o.confidence);
+    }
+    final unseen = _fusionUnseenShare * (1.0 - scores.values.reduce(math.max));
+    for (final k in _occupancyClasses) {
+      if (scores[k] == 0.0) scores[k] = unseen;
+    }
+    var total = 0.0;
+    for (final k in _occupancyClasses) {
+      total += scores[k]!;
+    }
+    return {for (final k in _occupancyClasses) k: scores[k]! / total};
+  }
+
+  (Map<String, double>, String?) _sceneScores(_Obj seat, List<_Obj> people, List<_Obj> belongings) {
+    final sb = seat.box;
+    var bestCover = 0.0;
+    _Obj? bestPerson;
+    for (final p in people) {
+      final cover = _inter(p.box, sb) / math.max(sb.area, 1e-6);
+      if (cover > bestCover) {
+        bestCover = cover;
+        bestPerson = p;
+      }
+    }
+    if (bestPerson != null && _sitsOn(bestPerson, seat)) {
+      final s = math.min(0.95, 0.6 + 0.5 * bestCover) * math.sqrt(bestPerson.confidence);
+      return (
+        {'occupied': s, 'unoccupied': (1 - s) * 0.6, 'with_object': (1 - s) * 0.4},
+        "a person's box covers ${_pct(bestCover)} of the ${seat.label}",
+      );
+    }
+    if (bestPerson != null && bestCover >= 0.08) {
+      return (
+        {'occupied': 0.45, 'unoccupied': 0.40, 'with_object': 0.15},
+        "a person's box overlaps ${_pct(bestCover)} of the ${seat.label}",
+      );
+    }
+    final items = [
+      for (final b in belongings)
+        if (_inter(b.box, sb) >= 0.5 * b.box.area && b.box.area < sb.area) b,
+    ];
+    if (items.isNotEmpty) {
+      return (
+        {'occupied': 0.15, 'unoccupied': 0.15, 'with_object': 0.70},
+        '${_join([for (final b in items) _plural(b.label, 1)])} appear on the ${seat.label}',
+      );
+    }
+    return ({'occupied': 0.25, 'unoccupied': 0.55, 'with_object': 0.20}, null);
+  }
+
+  _Seat _fusedSeat(_Obj seat, List<_Verdict> seen, List<_Obj> people, List<_Obj> belongings) {
+    final order = [for (var i = 0; i < seen.length; i++) i]..sort((a, b) {
+        final c = seen[b].confidence.compareTo(seen[a].confidence);
+        return c != 0 ? c : a.compareTo(b);
+      });
+    seen = [for (final i in order) seen[i]];
+    final verdict = seen.first;
+    final model = _modelScores(seen);
+    final (scene, observed) = _sceneScores(seat, people, belongings);
+    final weight = verdict.confidence >= 0.5 ? _fusionModelWeight : _fusionWeakModelWeight;
+    final fused = {for (final k in _occupancyClasses) k: weight * model[k]! + (1 - weight) * scene[k]!};
+    final ranked = [for (var i = 0; i < _occupancyClasses.length; i++) i]..sort((a, b) {
+        final c = fused[_occupancyClasses[b]]!.compareTo(fused[_occupancyClasses[a]]!);
+        return c != 0 ? c : a.compareTo(b);
+      });
+    final top = _occupancyClasses[ranked[0]], second = _occupancyClasses[ranked[1]];
+    var status = _trainedStatus[top]!;
+    var conf = fused[top]!;
+    final evidence = [
+      '${seat.label} detected with confidence ${_f2(seat.confidence)}',
+      'trained seat-occupancy model: the ${seat.label} is ${verdict.occupancy.replaceAll('_', ' ')} '
+          '(confidence ${_f2(verdict.confidence)})',
+      if (seen.length > 1)
+        "the model's other verdicts here: ${[
+          for (final o in seen.skip(1)) '${o.occupancy.replaceAll('_', ' ')} (${_f2(o.confidence)})',
+        ].join(', ')}",
+      ?observed,
+    ];
+    final sitter = people.any((p) => _sitsOn(p, seat));
+    if (fused[top]! - fused[second]! < _fusionMinMargin) {
+      status = 'UNCERTAIN';
+      conf *= 0.6;
+      evidence.add('it may be ${top.replaceAll('_', ' ')} or ${second.replaceAll('_', ' ')}');
+    } else if (status == 'POTENTIALLY_UNOCCUPIED' && (sitter || fused[top]! < _fusionFreeMin)) {
+      status = 'UNCERTAIN';
+      conf *= 0.6;
+      evidence.add(sitter ? 'someone may be sitting there' : 'it is not clear that it is free');
+    }
+    if (status == 'POTENTIALLY_UNOCCUPIED') {
       evidence.add('a person or object hidden from the camera cannot be ruled out');
     } else if (status == 'HAS_OBJECT') {
       evidence.add('something is on it; it may be in use or reserved');

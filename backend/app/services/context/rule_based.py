@@ -53,6 +53,13 @@ NEXT_TO_GAP = 0.5             # horizontal gap < 0.5 x the wider box width
 NEXT_TO_BASELINE = 0.10       # bottoms within 10 % of frame height
 MAX_DESCRIBED = 5
 TRAINED_FREE_MIN_CONF = 0.5   # below this a "free" verdict is reported as uncertain
+# A chair the seat model judged: its verdict is weighed with what the detector
+# sees on the chair (a person sitting, a bag on it).
+FUSION_MODEL_WEIGHT = 0.70       # model share when its verdict is confident
+FUSION_WEAK_MODEL_WEIGHT = 0.60  # ... and when it is not
+FUSION_MIN_MARGIN = 0.04         # closer than this between the top two: uncertain
+FUSION_FREE_MIN = 0.45           # "may be free" needs at least this much support
+FUSION_UNSEEN_SHARE = 0.20       # model share for a class it did not report
 
 TRAINED_STATUS = {
     "occupied": SeatStatus.LIKELY_OCCUPIED,
@@ -240,8 +247,11 @@ class RuleBasedContextReasoner(ContextReasoner):
         out: list[SeatAssessment] = []
         for seat in (o for o in objs if o.label in SEAT_LABELS):
             seen = (observations or {}).get(seat.id)
-            if seen:
+            if seen and seat.label in MULTI_SEAT_LABELS:
                 out.append(self._trained_seat(seat, seen, people))
+                continue
+            if seen:
+                out.append(self._fused_seat(seat, seen, people, belongings))
                 continue
             assessment = self._assess_seat(seat, people, belongings)
             if observations is not None:
@@ -283,6 +293,85 @@ class RuleBasedContextReasoner(ContextReasoner):
             evidence.append("something is on it; it may be in use or reserved")
         return SeatAssessment(
             detection_id=seat.id, label=seat.label, status=status, confidence=round(conf, 2),
+            evidence=evidence, position=seat.position, source="trained_model",
+        )
+
+    @staticmethod
+    def _model_scores(seen: list[SeatObservation]) -> dict[str, float]:
+        """The model's verdicts on one seat as a share per class (sums to 1).
+        A class the model did not report gets a small share that shrinks as
+        the model grows surer of its best verdict."""
+        scores = {k: 0.0 for k in TRAINED_STATUS}
+        for o in seen:
+            scores[o.occupancy] = max(scores[o.occupancy], o.confidence)
+        unseen_share = FUSION_UNSEEN_SHARE * (1.0 - max(scores.values()))
+        scores = {k: v or unseen_share for k, v in scores.items()}
+        total = sum(scores.values())
+        return {k: v / total for k, v in scores.items()}
+
+    def _scene_scores(self, seat: AnalysedObject, people: list[AnalysedObject],
+                      belongings: list[AnalysedObject]) -> tuple[dict[str, float], str | None]:
+        """What the people and things around a seat suggest, as a share per
+        class, with the observation behind it (None when there is none)."""
+        sb = seat.bbox
+        best_cover, best_person = 0.0, None
+        for p in people:
+            cover = intersection_area(p.bbox, sb) / max(sb.area, 1e-6)
+            if cover > best_cover:
+                best_cover, best_person = cover, p
+        if best_person is not None and self._sits_on(best_person, seat):
+            s = min(0.95, 0.6 + 0.5 * best_cover) * best_person.confidence ** 0.5
+            return ({"occupied": s, "unoccupied": (1 - s) * 0.6, "with_object": (1 - s) * 0.4},
+                    f"a person's box covers {best_cover:.0%} of the {seat.label}")
+        if best_person is not None and best_cover >= OCCUPY_PARTIAL_COVER:
+            return ({"occupied": 0.45, "unoccupied": 0.40, "with_object": 0.15},
+                    f"a person's box overlaps {best_cover:.0%} of the {seat.label}")
+        items = [b for b in belongings
+                 if intersection_area(b.bbox, sb) >= 0.5 * b.bbox.area and b.bbox.area < sb.area]
+        if items:
+            return ({"occupied": 0.15, "unoccupied": 0.15, "with_object": 0.70},
+                    f"{_join([_plural(b.label, 1) for b in items])} appear on the {seat.label}")
+        return {"occupied": 0.25, "unoccupied": 0.55, "with_object": 0.20}, None
+
+    def _fused_seat(self, seat: AnalysedObject, seen: list[SeatObservation],
+                    people: list[AnalysedObject], belongings: list[AnalysedObject]) -> SeatAssessment:
+        """Weighs the seat-occupancy model's verdicts against the people and
+        objects the detector found on the seat."""
+        seen = sorted(seen, key=lambda o: o.confidence, reverse=True)
+        verdict = seen[0]
+        model = self._model_scores(seen)
+        scene, observed = self._scene_scores(seat, people, belongings)
+        weight = FUSION_MODEL_WEIGHT if verdict.confidence >= TRAINED_FREE_MIN_CONF else FUSION_WEAK_MODEL_WEIGHT
+        fused = {k: weight * model[k] + (1 - weight) * scene[k] for k in model}
+        ranked = sorted(fused, key=fused.get, reverse=True)
+        top, second = ranked[0], ranked[1]
+        status, conf = TRAINED_STATUS[top], fused[top]
+
+        evidence = [
+            f"{seat.label} detected with confidence {seat.confidence:.2f}",
+            f"trained seat-occupancy model: the {seat.label} is {verdict.occupancy.replace('_', ' ')} "
+            f"(confidence {verdict.confidence:.2f})",
+        ]
+        if len(seen) > 1:
+            evidence.append("the model's other verdicts here: " + ", ".join(
+                f"{o.occupancy.replace('_', ' ')} ({o.confidence:.2f})" for o in seen[1:]))
+        if observed:
+            evidence.append(observed)
+
+        sitter = any(self._sits_on(p, seat) for p in people)
+        if fused[top] - fused[second] < FUSION_MIN_MARGIN:
+            status, conf = SeatStatus.UNCERTAIN, conf * 0.6
+            evidence.append(f"it may be {top.replace('_', ' ')} or {second.replace('_', ' ')}")
+        elif status == SeatStatus.POTENTIALLY_UNOCCUPIED and (sitter or fused[top] < FUSION_FREE_MIN):
+            status, conf = SeatStatus.UNCERTAIN, conf * 0.6
+            evidence.append("someone may be sitting there" if sitter else "it is not clear that it is free")
+
+        if status == SeatStatus.POTENTIALLY_UNOCCUPIED:
+            evidence.append("a person or object hidden from the camera cannot be ruled out")
+        elif status == SeatStatus.HAS_OBJECT:
+            evidence.append("something is on it; it may be in use or reserved")
+        return SeatAssessment(
+            detection_id=seat.id, label=seat.label, status=status, confidence=round(min(conf, 0.95), 2),
             evidence=evidence, position=seat.position, source="trained_model",
         )
 

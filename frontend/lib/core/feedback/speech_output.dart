@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
 import '../l10n/l10n.dart';
+import 'pronunciation.dart';
 
 /// How spoken feedback is delivered.
 enum SpeechMode {
@@ -65,7 +66,7 @@ class DeviceSpeechOutput implements SpeechOutput {
     }
   }
 
-  String _spoken(String text) => _translate ? L10n.tr(text) : text;
+  String _spoken(String text) => forSpeech(_translate ? L10n.tr(text) : text);
 
   bool get _useScreenReader {
     return switch (modeProvider()) {
@@ -81,7 +82,7 @@ class DeviceSpeechOutput implements SpeechOutput {
     if (_useScreenReader) {
       final view = WidgetsBinding.instance.platformDispatcher.implicitView;
       if (view != null) {
-        await SemanticsService.sendAnnouncement(view, L10n.tr(text), TextDirection.ltr);
+        await SemanticsService.sendAnnouncement(view, forSpeech(L10n.tr(text)), TextDirection.ltr);
       }
       return;
     }

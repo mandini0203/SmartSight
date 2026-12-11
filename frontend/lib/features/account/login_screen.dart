@@ -110,6 +110,8 @@ class _LoginScreenState extends State<LoginScreen> {
               textInputAction: TextInputAction.done,
               onSubmitted: (_) => _login(),
               fromSpeech: spokenToPassword,
+              readBack: spellPassword,
+              speechHint: 'Say each character, for example: capital P, simple a, one, two, at, hashtag.',
             ),
           ]),
         ),

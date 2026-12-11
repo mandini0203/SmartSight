@@ -13,7 +13,7 @@ from app.schemas.detection import DetectionResponse, ModelInfo
 from app.schemas.context import Guidance
 from app.schemas.signs import SignsResponse
 from app.services.registry import Services
-from app.services.seats.occupancy import merge_seats
+from app.services.seats.occupancy import DETECTOR_SUPPORT_CONFIDENCE, SEAT_SUPPORT_CONFIDENCE, merge_seats
 
 # Tasks whose answer mentions whether seats are free.
 SEAT_TASKS = {TaskType.FIND_SEAT, TaskType.DESCRIBE_SURROUNDINGS}
@@ -69,12 +69,19 @@ async def scan(
     fov = validate_fov(camera_fov_degrees)
     img = await load_upload(image, services.settings)
     conf = services.settings.detection_confidence
-    out = await services.gate.run(services.detector.detect, img.rgb, confidence=conf)
     seat_model = services.seat_occupancy if task in SEAT_TASKS else None
+    # For seat tasks the detector also reports weaker chairs, couches and
+    # benches; merge_seats keeps one only when the seat model confirms it.
+    run_conf = min(conf, DETECTOR_SUPPORT_CONFIDENCE) if seat_model is not None else conf
+    out = await services.gate.run(services.detector.detect, img.rgb, confidence=run_conf)
+    weak = [d for d in out.detections if d.confidence < conf]
+    out.detections = [d for d in out.detections if d.confidence >= conf]
     observations = None
     if seat_model is not None:
-        seats = await services.gate.run(seat_model.detect, img.rgb)
-        out.detections, raw = merge_seats(out.detections, seats.detections)
+        seat_conf = services.settings.seat_occupancy_confidence
+        seats = await services.gate.run(seat_model.detect, img.rgb,
+                                        confidence=min(seat_conf, SEAT_SUPPORT_CONFIDENCE))
+        out.detections, raw = merge_seats(out.detections, seats.detections, weak, seat_conf)
         observations = [SeatObservation(detection_id=o.detection_index, occupancy=o.occupancy,
                                         confidence=round(o.confidence, 4)) for o in raw]
     frame = FrameInfo(width=img.width, height=img.height, frame_id=frame_id)

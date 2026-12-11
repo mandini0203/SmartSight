@@ -116,8 +116,10 @@ class SignTextReader:
         bgr = np.ascontiguousarray(rgb[:, :, ::-1])
         if scale < 1.0:
             bgr = cv2.resize(bgr, (round(w * scale), round(h * scale)), interpolation=cv2.INTER_AREA)
+        # Sign text is upright, so the 180-degree angle classifier is skipped:
+        # on the exit-sign photos it changed no words and cost about 30% of the time.
         with self._lock:
-            result, _ = self._engine(bgr)
+            result, _ = self._engine(bgr, use_cls=False)
         lines: list[TextLine] = []
         for pts, text, score in result or []:
             score = float(score)

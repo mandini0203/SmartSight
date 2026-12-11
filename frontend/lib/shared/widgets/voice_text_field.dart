@@ -26,6 +26,8 @@ class VoiceTextField extends StatefulWidget {
     this.textInputAction = TextInputAction.next,
     this.onSubmitted,
     this.readOnly = false,
+    this.readBack,
+    this.speechHint,
   });
 
   final TextEditingController controller;
@@ -46,6 +48,13 @@ class VoiceTextField extends StatefulWidget {
   final ValueChanged<String>? onSubmitted;
   final bool readOnly;
 
+  /// How the value is read back after speaking it, for example one
+  /// character at a time for an NIC or a password. Default: as written.
+  final String Function(String value)? readBack;
+
+  /// Said after "Say your ...", e.g. how to say each character of a password.
+  final String? speechHint;
+
   @override
   State<VoiceTextField> createState() => _VoiceTextFieldState();
 }
@@ -57,7 +66,8 @@ class _VoiceTextFieldState extends State<VoiceTextField> {
   Future<void> _speak() async {
     final deps = AppScope.of(context);
     setState(() => _listening = true);
-    final heard = await askByVoice(deps, 'Say your ${widget.label.toLowerCase()}.', private: widget.obscure);
+    final ask = 'Say your ${L10n.inSentence(widget.label)}.${widget.speechHint == null ? '' : ' ${widget.speechHint}'}';
+    final heard = await askByVoice(deps, ask, private: widget.obscure);
     if (!mounted) return;
     setState(() => _listening = false);
     if (heard == null) {
@@ -67,12 +77,17 @@ class _VoiceTextFieldState extends State<VoiceTextField> {
     final value = widget.fromSpeech(heard);
     widget.controller.text = value;
     widget.controller.selection = TextSelection.collapsed(offset: value.length);
-    await deps.guidance.announce(
-      widget.obscure
-          ? '${widget.label} entered, ${value.length} characters.'
-          : '${widget.label}: ${value.isEmpty ? 'nothing recognised' : value}.',
-      remember: false,
-    );
+    final String said;
+    if (value.isEmpty) {
+      said = '${widget.label}: nothing recognised.';
+    } else if (widget.readBack != null) {
+      said = '${widget.label}: ${widget.readBack!(value)}.';
+    } else if (widget.obscure) {
+      said = '${widget.label} entered, ${value.length} characters.';
+    } else {
+      said = '${widget.label}: $value.';
+    }
+    await deps.guidance.announce(said, remember: false);
   }
 
   @override

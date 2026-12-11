@@ -112,8 +112,115 @@ String spokenToText(String spoken) {
   return s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 }
 
-/// Speech recognisers insert spaces; passwords are taken without them.
-String spokenToPassword(String spoken) => spoken.replaceAll(RegExp(r'\s+'), '');
+/// Symbols said by name in a password. Two-word names are checked first.
+const _symbolWords = {
+  'at the rate': '@', 'at sign': '@', 'hash tag': '#', 'hash sign': '#', 'pound sign': '#', 'number sign': '#',
+  'dollar sign': r'$', 'percent sign': '%', 'and sign': '&', 'exclamation mark': '!', 'exclamation point': '!',
+  'question mark': '?', 'full stop': '.', 'forward slash': '/', 'back slash': r'\', 'equal sign': '=',
+  'equals sign': '=', 'plus sign': '+', 'open bracket': '(', 'close bracket': ')', 'under score': '_',
+  'at': '@', 'hashtag': '#', 'hash': '#', 'dollar': r'$', 'percent': '%', 'ampersand': '&', 'star': '*',
+  'asterisk': '*', 'exclamation': '!', 'dash': '-', 'hyphen': '-', 'minus': '-', 'underscore': '_', 'dot': '.',
+  'period': '.', 'plus': '+', 'equals': '=', 'equal': '=', 'comma': ',', 'colon': ':', 'semicolon': ';',
+  'tilde': '~', 'caret': '^', 'slash': '/', 'backslash': r'\', 'apostrophe': "'", 'quote': '"',
+};
+
+/// Digits said as words in a password ("to", "for" and "oh" stay words there).
+const _passwordDigits = {
+  'zero': '0', 'one': '1', 'two': '2', 'three': '3', 'four': '4', 'five': '5', 'six': '6', 'seven': '7',
+  'eight': '8', 'nine': '9',
+};
+
+/// Letter names, used only after "capital" or "simple" ("capital bee" is B).
+const _letterNames = {
+  'ay': 'a', 'eh': 'a', 'bee': 'b', 'be': 'b', 'see': 'c', 'sea': 'c', 'cee': 'c', 'dee': 'd', 'ee': 'e',
+  'ef': 'f', 'eff': 'f', 'gee': 'g', 'jee': 'g', 'aitch': 'h', 'etch': 'h', 'eye': 'i', 'jay': 'j', 'kay': 'k',
+  'el': 'l', 'ell': 'l', 'em': 'm', 'en': 'n', 'oh': 'o', 'pee': 'p', 'pea': 'p', 'queue': 'q', 'cue': 'q',
+  'are': 'r', 'ar': 'r', 'es': 's', 'ess': 's', 'tee': 't', 'tea': 't', 'you': 'u', 'yu': 'u', 'vee': 'v',
+  'ex': 'x', 'why': 'y', 'wye': 'y', 'zed': 'z', 'zee': 'z',
+};
+
+const _capitalWords = {'capital', 'uppercase', 'upper', 'big', 'cap'};
+const _simpleWords = {'simple', 'small', 'lowercase', 'lower'};
+
+/// A password said one character at a time: "capital P simple a simple l one
+/// two three at hashtag" is Pal123@#. Each letter is lower case unless it
+/// follows "capital"; symbols are said by name ("at", "hashtag", "dollar").
+/// Anything else (a word, or text the recogniser already wrote as "Pal123@#")
+/// is kept as it is. Spaces between the parts are dropped.
+String spokenToPassword(String spoken) {
+  final tokens = spoken.trim().split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
+  final out = StringBuffer();
+  for (var i = 0; i < tokens.length; i++) {
+    final w = tokens[i].toLowerCase();
+    final pair = i + 1 < tokens.length ? '$w ${tokens[i + 1].toLowerCase()}' : null;
+    final triple = i + 2 < tokens.length ? '$pair ${tokens[i + 2].toLowerCase()}' : null;
+    if (triple != null && _symbolWords.containsKey(triple)) {
+      out.write(_symbolWords[triple]);
+      i += 2;
+      continue;
+    }
+    if (pair != null && _symbolWords.containsKey(pair)) {
+      out.write(_symbolWords[pair]);
+      i += 1;
+      continue;
+    }
+    // "double you" is W.
+    if (pair == 'double you' || pair == 'double u') {
+      out.write('w');
+      i += 1;
+      continue;
+    }
+    final capital = _capitalWords.contains(w);
+    if ((capital || _simpleWords.contains(w)) && i + 1 < tokens.length) {
+      var next = tokens[i + 1].toLowerCase();
+      var used = 1;
+      if ((next == 'double') && i + 2 < tokens.length && const {'you', 'u'}.contains(tokens[i + 2].toLowerCase())) {
+        next = 'w';
+        used = 2;
+      }
+      final letter = next.length == 1 ? next : _letterNames[next];
+      if (letter != null && RegExp(r'^[a-z]$').hasMatch(letter)) {
+        out.write(capital ? letter.toUpperCase() : letter);
+        i += used;
+        continue;
+      }
+    }
+    if (_symbolWords.containsKey(w)) {
+      out.write(_symbolWords[w]);
+    } else if (_passwordDigits.containsKey(w)) {
+      out.write(_passwordDigits[w]);
+    } else if (RegExp(r'^[A-Za-z]$').hasMatch(w)) {
+      out.write(w); // a bare letter is lower case
+    } else {
+      out.write(tokens[i]); // a word or already-written text, as heard
+    }
+  }
+  return out.toString();
+}
+
+const _symbolNames = {
+  '@': 'at', '#': 'hashtag', r'$': 'dollar', '%': 'percent', '&': 'ampersand', '*': 'star', '!': 'exclamation mark',
+  '-': 'dash', '_': 'underscore', '.': 'dot', '+': 'plus', '=': 'equals', ',': 'comma', ':': 'colon',
+  ';': 'semicolon', '~': 'tilde', '^': 'caret', '/': 'slash', r'\': 'backslash', "'": 'apostrophe', '"': 'quote',
+  '?': 'question mark', '(': 'open bracket', ')': 'close bracket', ' ': 'space',
+};
+
+/// Reads a password back one character at a time, the way it is said:
+/// Pal123@# -> "capital P, simple A, simple L, 1, 2, 3, at, hashtag". Letters
+/// are written in capitals so the voice says the letter's name.
+String spellPassword(String value) => [
+      for (final ch in value.split(''))
+        if (RegExp(r'[A-Z]').hasMatch(ch))
+          'capital $ch'
+        else if (RegExp(r'[a-z]').hasMatch(ch))
+          'simple ${ch.toUpperCase()}'
+        else
+          _symbolNames[ch] ?? ch,
+    ].join(', ');
+
+/// An NIC said one character at a time, not as one big number:
+/// 980932389V -> "9 8 0 9 3 2 3 8 9 V".
+String spellNic(String value) => value.replaceAll(RegExp(r'\s'), '').toUpperCase().split('').join(' ');
 
 int? _numberWords(List<String> words) {
   if (words.isEmpty) return null;

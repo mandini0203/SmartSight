@@ -139,7 +139,9 @@ def merge_restroom(cands: list[RawSignCandidate]) -> list[RawSignCandidate]:
 
 
 class YoloWorldDoorSignDetector(DoorSignDetector):
-    def __init__(self, model_path: Path, confidence: float, image_size: int, device: str) -> None:
+    def __init__(self, model_path: Path, confidence: float, image_size: int, device: str,
+                 prompts: dict[str, str] | None = None) -> None:
+        self.prompts = dict(prompts or PROMPTS)
         self.model_path = Path(model_path)
         self.confidence = confidence
         self.image_size = image_size
@@ -165,7 +167,7 @@ class YoloWorldDoorSignDetector(DoorSignDetector):
 
             text_model.WEIGHTS_DIR = self.model_path.parent  # keep CLIP weights inside models/
             model = YOLOWorld(str(self.model_path))
-            model.set_classes(list(PROMPTS))
+            model.set_classes(list(self.prompts))
             self._names = {int(k): str(v) for k, v in model.names.items()}
             self._model = model
             self.load_error = None
@@ -188,7 +190,8 @@ class YoloWorldDoorSignDetector(DoorSignDetector):
 
     @property
     def supported_kinds(self) -> list[str]:
-        return ["exit_sign", "door", "restroom_sign"]
+        kinds = {"restroom_sign" if k in SYMBOL_GENDER else k for k in self.prompts.values()}
+        return [k for k in ("exit_sign", "door", "restroom_sign") if k in kinds]
 
     def is_ready(self) -> bool:
         return self._model is not None
@@ -210,7 +213,7 @@ class YoloWorldDoorSignDetector(DoorSignDetector):
             y1, y2 = float(np.clip(y1, 0, h)), float(np.clip(y2, 0, h))
             if x2 - x1 < 4 or y2 - y1 < 4:
                 continue
-            kind = PROMPTS[self._names[int(c)]]
+            kind = self.prompts[self._names[int(c)]]
             det_conf = float(p)
             evidence = [f"YOLO-World '{self._names[int(c)]}' score {det_conf:.2f}"]
             colour = None
@@ -244,6 +247,104 @@ class YoloWorldDoorSignDetector(DoorSignDetector):
             out.append(RawSignCandidate(kind, round(float(min(combined, 0.95)), 2), round(det_conf, 3),
                                         (x1, y1, x2, y2), evidence, colour, restroom=restroom))
         out = merge_restroom(out)
+        out.sort(key=lambda c: c.confidence, reverse=True)
+        return out
+
+
+RESTROOM_PROMPTS = {k: v for k, v in PROMPTS.items() if v in {"restroom_sign", "men", "women"}}
+TRAINED_KINDS = {0: "door", 1: "exit_sign"}
+
+
+class TrainedDoorSignDetector(DoorSignDetector):
+    """SmartSight's own YOLOv8n, fine-tuned to find doors and exit signs.
+
+    Trained on real door photos (DoorDetect) and exit signs drawn into real
+    indoor photos (scripts/make_door_sign_dataset.py), and tested on real
+    exit-sign photos. Toilet signs and the men's / women's symbols still come
+    from the open-vocabulary YOLO-World model, prompted for those only.
+    """
+
+    def __init__(self, model_path: Path, confidence: float, image_size: int, device: str,
+                 restroom: YoloWorldDoorSignDetector | None = None) -> None:
+        self.model_path = Path(model_path)
+        self.confidence = confidence
+        self.image_size = image_size
+        self.device = device
+        self.restroom = restroom
+        self._model = None
+        self._lock = threading.Lock()
+        self.load_error: str | None = None
+
+    def load(self) -> None:
+        if not self.model_path.is_file():
+            self.load_error = f"Door/exit-sign model not found at {self.model_path}"
+            logger.warning(self.load_error)
+            return
+        try:
+            from ultralytics import YOLO
+
+            self._model = YOLO(str(self.model_path))
+            self.load_error = None
+        except Exception as exc:  # pragma: no cover - environment dependent
+            self.load_error = f"Failed to load the door/exit-sign model: {exc}"
+            logger.exception("Failed to load the door/exit-sign model")
+            return
+        if self.restroom is not None:
+            self.restroom.prompts = dict(RESTROOM_PROMPTS)
+            self.restroom.load()
+            if not self.restroom.is_ready():
+                logger.warning("Toilet signs unavailable: %s", self.restroom.load_error)
+                self.restroom = None
+
+    @property
+    def info(self) -> ComponentInfo:
+        return ComponentInfo(
+            name="trained_door_sign",
+            version=self.model_path.parent.name,
+            is_trained_model=True,
+            description=(
+                "SmartSight's YOLOv8n fine-tuned for doors and exit signs; toilet signs from the pretrained "
+                "open-vocabulary YOLO-World model."
+            ),
+        )
+
+    @property
+    def supported_kinds(self) -> list[str]:
+        return ["exit_sign", "door"] + (["restroom_sign"] if self.restroom else [])
+
+    def is_ready(self) -> bool:
+        return self._model is not None
+
+    def detect(self, image: np.ndarray) -> list[RawSignCandidate]:
+        if self._model is None:
+            raise RuntimeError(self.load_error or "Door/exit-sign detector not loaded")
+        bgr = np.ascontiguousarray(image[:, :, ::-1])
+        with self._lock:
+            result = self._model.predict(bgr, conf=self.confidence, imgsz=self.image_size,
+                                         device=self.device, verbose=False)[0]
+        h, w = image.shape[:2]
+        out: list[RawSignCandidate] = []
+        if result.boxes is not None:
+            for (x1, y1, x2, y2), p, c in zip(result.boxes.xyxy.cpu().numpy(), result.boxes.conf.cpu().numpy(),
+                                              result.boxes.cls.cpu().numpy().astype(int)):
+                kind = TRAINED_KINDS.get(int(c))
+                x1, x2 = float(np.clip(x1, 0, w)), float(np.clip(x2, 0, w))
+                y1, y2 = float(np.clip(y1, 0, h)), float(np.clip(y2, 0, h))
+                if kind is None or x2 - x1 < 4 or y2 - y1 < 4:
+                    continue
+                conf = float(p)
+                evidence = [f"SmartSight door/sign model: {kind.replace('_', ' ')} {conf:.2f}"]
+                colour = None
+                if kind == "exit_sign":
+                    patch = image[int(y1):int(np.ceil(y2)), int(x1):int(np.ceil(x2))]
+                    _, colour, cev = sign_colour_evidence(patch)
+                    evidence += cev
+                else:
+                    evidence += _aspect_score_door(x2 - x1, y2 - y1, h)[1]
+                out.append(RawSignCandidate(kind, round(min(conf, 0.95), 2), round(conf, 3),
+                                            (x1, y1, x2, y2), evidence, colour))
+        if self.restroom is not None:
+            out += self.restroom.detect(image)
         out.sort(key=lambda c: c.confidence, reverse=True)
         return out
 

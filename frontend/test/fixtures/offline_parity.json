@@ -363,7 +363,7 @@
    ],
    "message": "A chair that may be free is slightly to your right, at 12 o'clock, about 2.5 metres away. Check by touch before sitting.",
    "details": [
-    "chair: POTENTIALLY_UNOCCUPIED (0.88)"
+    "chair: POTENTIALLY_UNOCCUPIED (0.83)"
    ],
    "relevant": [
     0
@@ -373,7 +373,7 @@
      0,
      "chair",
      "POTENTIALLY_UNOCCUPIED",
-     0.88,
+     0.83,
      "trained_model"
     ]
    ],
@@ -427,7 +427,7 @@
    ],
    "message": "The chair straight ahead, at 12 o'clock, about 2.5 metres away appears to be occupied.",
    "details": [
-    "chair: LIKELY_OCCUPIED (0.90)"
+    "chair: LIKELY_OCCUPIED (0.94)"
    ],
    "relevant": [
     0
@@ -437,7 +437,7 @@
      0,
      "chair",
      "LIKELY_OCCUPIED",
-     0.9,
+     0.94,
      "trained_model"
     ]
    ],
@@ -484,7 +484,7 @@
    ],
    "message": "There is a chair slightly to your left, at 11 o'clock, about 3 metres away, but something is on it.",
    "details": [
-    "chair: HAS_OBJECT (0.70)"
+    "chair: HAS_OBJECT (0.66)"
    ],
    "relevant": [
     0
@@ -494,7 +494,7 @@
      0,
      "chair",
      "HAS_OBJECT",
-     0.7,
+     0.66,
      "trained_model"
     ]
    ],
@@ -530,7 +530,7 @@
    ],
    "message": "A seat that may be free is slightly to your left, at 12 o'clock, about 2 metres away. Check by touch before sitting.",
    "details": [
-    "seat: POTENTIALLY_UNOCCUPIED (0.66)"
+    "seat: POTENTIALLY_UNOCCUPIED (0.75)"
    ],
    "relevant": [
     0
@@ -540,7 +540,7 @@
      0,
      "seat",
      "POTENTIALLY_UNOCCUPIED",
-     0.66,
+     0.75,
      "trained_model"
     ]
    ],
@@ -594,7 +594,7 @@
    ],
    "message": "There is a chair straight ahead, at 12 o'clock, about 2 metres away, but I can't tell if it is free.",
    "details": [
-    "chair: UNCERTAIN (0.40)"
+    "chair: UNCERTAIN (0.39)"
    ],
    "relevant": [
     0
@@ -604,7 +604,7 @@
      0,
      "chair",
      "UNCERTAIN",
-     0.4,
+     0.39,
      "trained_model"
     ]
    ],
@@ -808,8 +808,8 @@
    ],
    "message": "The chairs I can see appear to be occupied.",
    "details": [
-    "chair: LIKELY_OCCUPIED (0.90)",
-    "chair: LIKELY_OCCUPIED (0.80)"
+    "chair: LIKELY_OCCUPIED (0.75)",
+    "chair: LIKELY_OCCUPIED (0.71)"
    ],
    "relevant": [
     0,
@@ -820,14 +820,14 @@
      0,
      "chair",
      "LIKELY_OCCUPIED",
-     0.9,
+     0.75,
      "trained_model"
     ],
     [
      1,
      "chair",
      "LIKELY_OCCUPIED",
-     0.8,
+     0.71,
      "trained_model"
     ]
    ],
@@ -940,6 +940,438 @@
    "distances": [
     1.41,
     2.5
+   ]
+  }
+ },
+ {
+  "name": "weak chair the model confirms",
+  "task": "find_seat",
+  "target": null,
+  "fov": 66,
+  "width": 1000,
+  "height": 800,
+  "boxes": [
+   [
+    "chair",
+    0.25,
+    600,
+    400,
+    800,
+    700
+   ]
+  ],
+  "seat_boxes": [
+   [
+    "unoccupied",
+    0.3,
+    605,
+    395,
+    805,
+    705
+   ]
+  ],
+  "expected": {
+   "labels": [
+    "chair"
+   ],
+   "message": "A chair that may be free is slightly to your right, at 12 o'clock, about 2.5 metres away. Check by touch before sitting.",
+   "details": [
+    "chair: POTENTIALLY_UNOCCUPIED (0.53)"
+   ],
+   "relevant": [
+    0
+   ],
+   "seats": [
+    [
+     0,
+     "chair",
+     "POTENTIALLY_UNOCCUPIED",
+     0.53,
+     "trained_model"
+    ]
+   ],
+   "clocks": [
+    "12 o'clock"
+   ],
+   "distances": [
+    2.31
+   ]
+  }
+ },
+ {
+  "name": "weak boxes that do not agree",
+  "task": "find_seat",
+  "target": null,
+  "fov": 66,
+  "width": 1000,
+  "height": 800,
+  "boxes": [
+   [
+    "chair",
+    0.25,
+    600,
+    400,
+    800,
+    700
+   ]
+  ],
+  "seat_boxes": [
+   [
+    "unoccupied",
+    0.3,
+    100,
+    100,
+    300,
+    400
+   ]
+  ],
+  "expected": {
+   "labels": [],
+   "message": "I can't see a chair, sofa or bench in this view.",
+   "details": [],
+   "relevant": [],
+   "seats": [],
+   "clocks": [],
+   "distances": []
+  }
+ },
+ {
+  "name": "one chair, two names and two verdicts",
+  "task": "find_seat",
+  "target": null,
+  "fov": 66,
+  "width": 1000,
+  "height": 800,
+  "boxes": [
+   [
+    "chair",
+    0.8,
+    100,
+    300,
+    300,
+    600
+   ],
+   [
+    "couch",
+    0.6,
+    105,
+    305,
+    300,
+    600
+   ]
+  ],
+  "seat_boxes": [
+   [
+    "unoccupied",
+    0.8,
+    110,
+    290,
+    305,
+    610
+   ],
+   [
+    "occupied",
+    0.5,
+    95,
+    280,
+    310,
+    620
+   ],
+   [
+    "unoccupied",
+    0.45,
+    120,
+    300,
+    280,
+    380
+   ]
+  ],
+  "expected": {
+   "labels": [
+    "chair"
+   ],
+   "message": "A chair that may be free is slightly to your left, at 11 o'clock, about 2.5 metres away. Check by touch before sitting.",
+   "details": [
+    "chair: POTENTIALLY_UNOCCUPIED (0.58)"
+   ],
+   "relevant": [
+    0
+   ],
+   "seats": [
+    [
+     0,
+     "chair",
+     "POTENTIALLY_UNOCCUPIED",
+     0.58,
+     "trained_model"
+    ]
+   ],
+   "clocks": [
+    "11 o'clock"
+   ],
+   "distances": [
+    2.31
+   ]
+  }
+ },
+ {
+  "name": "unsure free verdict, empty chair",
+  "task": "find_seat",
+  "target": null,
+  "fov": 66,
+  "width": 1000,
+  "height": 800,
+  "boxes": [
+   [
+    "chair",
+    0.9,
+    400,
+    400,
+    600,
+    750
+   ]
+  ],
+  "seat_boxes": [
+   [
+    "unoccupied",
+    0.42,
+    400,
+    400,
+    600,
+    750
+   ]
+  ],
+  "expected": {
+   "labels": [
+    "chair"
+   ],
+   "message": "A chair that may be free is straight ahead, at 12 o'clock, about 2 metres away. Check by touch before sitting.",
+   "details": [
+    "chair: POTENTIALLY_UNOCCUPIED (0.61)"
+   ],
+   "relevant": [
+    0
+   ],
+   "seats": [
+    [
+     0,
+     "chair",
+     "POTENTIALLY_UNOCCUPIED",
+     0.61,
+     "trained_model"
+    ]
+   ],
+   "clocks": [
+    "12 o'clock"
+   ],
+   "distances": [
+    1.98
+   ]
+  }
+ },
+ {
+  "name": "weak occupied verdict and a sitter",
+  "task": "find_seat",
+  "target": null,
+  "fov": 66,
+  "width": 1000,
+  "height": 800,
+  "boxes": [
+   [
+    "chair",
+    0.9,
+    400,
+    400,
+    600,
+    750
+   ],
+   [
+    "person",
+    0.9,
+    410,
+    200,
+    590,
+    720
+   ]
+  ],
+  "seat_boxes": [
+   [
+    "occupied",
+    0.35,
+    400,
+    200,
+    600,
+    750
+   ]
+  ],
+  "expected": {
+   "labels": [
+    "chair",
+    "person"
+   ],
+   "message": "The chair straight ahead, at 12 o'clock, about 2 metres away appears to be occupied.",
+   "details": [
+    "chair: LIKELY_OCCUPIED (0.70)"
+   ],
+   "relevant": [
+    0
+   ],
+   "seats": [
+    [
+     0,
+     "chair",
+     "LIKELY_OCCUPIED",
+     0.7,
+     "trained_model"
+    ]
+   ],
+   "clocks": [
+    "12 o'clock",
+    "12 o'clock"
+   ],
+   "distances": [
+    1.98,
+    2.52
+   ]
+  }
+ },
+ {
+  "name": "bag on chair, weak verdicts",
+  "task": "find_seat",
+  "target": null,
+  "fov": 66,
+  "width": 1000,
+  "height": 800,
+  "boxes": [
+   [
+    "chair",
+    0.9,
+    400,
+    400,
+    600,
+    750
+   ],
+   [
+    "backpack",
+    0.7,
+    450,
+    450,
+    550,
+    600
+   ]
+  ],
+  "seat_boxes": [
+   [
+    "with_object",
+    0.4,
+    400,
+    400,
+    600,
+    750
+   ],
+   [
+    "unoccupied",
+    0.35,
+    400,
+    400,
+    600,
+    750
+   ]
+  ],
+  "expected": {
+   "labels": [
+    "chair",
+    "backpack"
+   ],
+   "message": "There is a chair straight ahead, at 12 o'clock, about 2 metres away, but something is on it.",
+   "details": [
+    "chair: HAS_OBJECT (0.56)"
+   ],
+   "relevant": [
+    0
+   ],
+   "seats": [
+    [
+     0,
+     "chair",
+     "HAS_OBJECT",
+     0.56,
+     "trained_model"
+    ]
+   ],
+   "clocks": [
+    "12 o'clock",
+    "12 o'clock"
+   ],
+   "distances": [
+    1.98,
+    2.31
+   ]
+  }
+ },
+ {
+  "name": "person partly over a free chair",
+  "task": "find_seat",
+  "target": null,
+  "fov": 66,
+  "width": 1000,
+  "height": 800,
+  "boxes": [
+   [
+    "chair",
+    0.85,
+    400,
+    400,
+    600,
+    750
+   ],
+   [
+    "person",
+    0.8,
+    560,
+    150,
+    760,
+    760
+   ]
+  ],
+  "seat_boxes": [
+   [
+    "unoccupied",
+    0.7,
+    400,
+    400,
+    600,
+    750
+   ]
+  ],
+  "expected": {
+   "labels": [
+    "chair",
+    "person"
+   ],
+   "message": "A chair that may be free is straight ahead, at 12 o'clock, about 2 metres away. Check by touch before sitting.",
+   "details": [
+    "chair: POTENTIALLY_UNOCCUPIED (0.72)"
+   ],
+   "relevant": [
+    0
+   ],
+   "seats": [
+    [
+     0,
+     "chair",
+     "POTENTIALLY_UNOCCUPIED",
+     0.72,
+     "trained_model"
+    ]
+   ],
+   "clocks": [
+    "12 o'clock",
+    "12 o'clock"
+   ],
+   "distances": [
+    1.98,
+    2.15
    ]
   }
  }

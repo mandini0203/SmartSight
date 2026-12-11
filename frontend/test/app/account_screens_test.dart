@@ -130,6 +130,25 @@ void main() {
       expect(tester.widget<TextField>(field('email-field')).controller!.text, 'john.perera@gmail.com');
       expect(env.speechOut.spoken.last, 'Email: john.perera@gmail.com.');
     });
+
+    testWidgets('NIC and password are taken and read back one character at a time', (tester) async {
+      final env = await pumpApp(tester, '/register');
+      Future<void> speakInto(String key, String tooltip, String said) async {
+        env.speechIn.queue.add(said);
+        await scrollTo(tester, find.byKey(Key(key)));
+        await tester.tap(find.descendant(of: find.byKey(Key(key)), matching: find.byTooltip(tooltip)));
+        await tester.pumpAndSettle();
+      }
+
+      await speakInto('nic-field', 'Speak NIC number', 'nine eight zero nine three two three eight nine v');
+      expect(tester.widget<TextField>(field('nic-field')).controller!.text, '980932389V');
+      expect(env.speechOut.spoken.last, 'NIC number: 9 8 0 9 3 2 3 8 9 V.');
+      expect(env.speechOut.spoken, contains(startsWith('Say your NIC number. Say each digit')));
+
+      await speakInto('password-field', 'Speak password', 'capital P simple a simple l one two three at hashtag');
+      expect(tester.widget<TextField>(field('password-field')).controller!.text, 'Pal123@#');
+      expect(env.speechOut.spoken.last, 'Password: capital P, simple A, simple L, 1, 2, 3, at, hashtag.');
+    });
   });
 
   test('the whole form can be filled by voice', () async {
@@ -166,7 +185,10 @@ void main() {
     expect(form.eyesight?.wire, 'total');
     expect(form.validate(), isEmpty);
     expect(env.speechOut.spoken.last, 'Done.');
-    expect(env.speechOut.spoken.any((s) => s.contains('secret')), isFalse, reason: 'passwords are never read back');
+    // The password is spelled back one character at a time, not read as a word.
+    expect(env.speechOut.spoken, contains('Password: simple S, simple E, simple C, simple R, simple E, simple T, 1, 2, 3, 4.'));
+    expect(env.speechOut.spoken.any((s) => s.contains('secret')), isFalse);
+    expect(env.speechOut.spoken, contains(startsWith('NIC: 9 8 6 2 3 4 5 6 7 V.')));
   });
 
   group('login', () {

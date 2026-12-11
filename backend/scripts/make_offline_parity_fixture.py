@@ -30,6 +30,8 @@ COCO = Settings().model_path  # only to confirm the backend imports; classes bel
 OUT = Path(__file__).resolve().parents[2] / "frontend" / "test" / "fixtures" / "offline_parity.json"
 
 W, H = 1000, 800
+DETECTION_CONF = Settings().detection_confidence
+SEAT_CONF = Settings().seat_occupancy_confidence
 CASES = [
     ("empty view", "describe_surroundings", None, 66, [], []),
     ("street", "describe_surroundings", None, 66, [
@@ -70,6 +72,25 @@ CASES = [
     ("describe with free seat", "describe_surroundings", None, 66, [
         ("chair", 0.8, 300, 300, 500, 790), ("tv", 0.7, 600, 100, 900, 300)],
      [("unoccupied", 0.8, 300, 300, 500, 790)]),
+    ("weak chair the model confirms", "find_seat", None, 66, [("chair", 0.25, 600, 400, 800, 700)],
+     [("unoccupied", 0.3, 605, 395, 805, 705)]),
+    ("weak boxes that do not agree", "find_seat", None, 66, [("chair", 0.25, 600, 400, 800, 700)],
+     [("unoccupied", 0.3, 100, 100, 300, 400)]),
+    ("one chair, two names and two verdicts", "find_seat", None, 66, [
+        ("chair", 0.8, 100, 300, 300, 600), ("couch", 0.6, 105, 305, 300, 600)],
+     [("unoccupied", 0.8, 110, 290, 305, 610), ("occupied", 0.5, 95, 280, 310, 620),
+      ("unoccupied", 0.45, 120, 300, 280, 380)]),
+    ("unsure free verdict, empty chair", "find_seat", None, 66, [("chair", 0.9, 400, 400, 600, 750)],
+     [("unoccupied", 0.42, 400, 400, 600, 750)]),
+    ("weak occupied verdict and a sitter", "find_seat", None, 66, [
+        ("chair", 0.9, 400, 400, 600, 750), ("person", 0.9, 410, 200, 590, 720)],
+     [("occupied", 0.35, 400, 200, 600, 750)]),
+    ("bag on chair, weak verdicts", "find_seat", None, 66, [
+        ("chair", 0.9, 400, 400, 600, 750), ("backpack", 0.7, 450, 450, 550, 600)],
+     [("with_object", 0.4, 400, 400, 600, 750), ("unoccupied", 0.35, 400, 400, 600, 750)]),
+    ("person partly over a free chair", "find_seat", None, 66, [
+        ("chair", 0.85, 400, 400, 600, 750), ("person", 0.8, 560, 150, 760, 760)],
+     [("unoccupied", 0.7, 400, 400, 600, 750)]),
 ]
 
 
@@ -77,9 +98,12 @@ def run(task, target, fov, boxes, seats):
     frame = FrameInfo(width=W, height=H)
     raw = [RawDetection(l, 0, c, x1, y1, x2, y2) for l, c, x1, y1, x2, y2 in boxes]
     observations = None
+    # As the app does: the detector runs low; weaker chairs only confirm seats.
+    weak = [d for d in raw if d.confidence < DETECTION_CONF]
+    raw = [d for d in raw if d.confidence >= DETECTION_CONF]
     if task in ("find_seat", "describe_surroundings"):
         trained = [RawDetection(l, 0, c, x1, y1, x2, y2) for l, c, x1, y1, x2, y2 in seats]
-        raw, obs = merge_seats(raw, trained)
+        raw, obs = merge_seats(raw, trained, weak, SEAT_CONF)
         observations = [SeatObservation(detection_id=o.detection_index, occupancy=o.occupancy,
                                         confidence=round(o.confidence, 4)) for o in obs]
     distance = KnownSizeDistanceEstimator(66.0)

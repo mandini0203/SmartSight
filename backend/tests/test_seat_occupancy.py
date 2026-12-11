@@ -75,6 +75,28 @@ def test_tall_occupied_box_with_the_sitter_still_matches_the_chair():
     assert len(merged) == 1 and seen[0].detection_index == 0
 
 
+def test_one_seat_is_one_box():
+    chair = raw("chair", 100, 300, 300, 600)
+    # The model calls the same chair both free and occupied, and reports its back alone.
+    merged, seen = merge_seats([chair, raw("couch", 105, 305, 300, 600, 0.6)], [
+        raw("unoccupied", 110, 290, 305, 610, 0.8), raw("occupied", 95, 280, 310, 620, 0.5),
+        raw("unoccupied", 120, 300, 280, 380, 0.45),
+    ])
+    assert [d.label for d in merged] == ["chair"]
+    assert {o.detection_index for o in seen} == {0}
+
+
+def test_weak_boxes_count_only_when_both_detectors_agree():
+    weak_chair = raw("chair", 600, 300, 800, 600, 0.25)
+    lone_weak_chair = raw("chair", 0, 0, 100, 100, 0.25)
+    merged, seen = merge_seats([], [
+        raw("unoccupied", 605, 295, 805, 605, 0.3),   # weak, confirmed by the weak chair
+        raw("unoccupied", 300, 300, 400, 400, 0.3),   # weak and alone: dropped
+    ], [weak_chair, lone_weak_chair], seat_confidence=0.4)
+    assert merged == [weak_chair]
+    assert [(o.detection_index, o.confidence) for o in seen] == [(0, 0.3)]
+
+
 def test_no_seat_model_boxes_changes_nothing():
     dets = [raw("chair", 0, 0, 10, 10)]
     assert merge_seats(dets, []) == (dets, [])
@@ -108,9 +130,28 @@ def test_free_verdict_with_a_person_sitting_there_is_uncertain(client):
     assert body["seats"][0]["status"] == "UNCERTAIN"
 
 
-def test_unsure_free_verdict_is_uncertain(client):
+def test_unsure_free_verdict_on_an_empty_chair_may_be_free(client):
+    # Nobody overlaps the chair, which backs up the model's weak verdict.
     body = analyse(client, [det("chair", 400, 400, 600, 750)], [verdict(0, "unoccupied", 0.42)])
-    assert body["seats"][0]["status"] == "UNCERTAIN"
+    assert body["seats"][0]["status"] == "POTENTIALLY_UNOCCUPIED"
+
+
+def test_unsure_free_verdict_with_someone_sitting_is_not_free(client):
+    body = analyse(client, [det("chair", 400, 400, 600, 750), det("person", 410, 200, 590, 720)],
+                   [verdict(0, "unoccupied", 0.42)])
+    assert body["seats"][0]["status"] in ("UNCERTAIN", "LIKELY_OCCUPIED")
+
+
+def test_weak_occupied_verdict_and_a_sitter_agree(client):
+    body = analyse(client, [det("chair", 400, 400, 600, 750), det("person", 410, 200, 590, 720)],
+                   [verdict(0, "occupied", 0.35)])
+    assert body["seats"][0]["status"] == "LIKELY_OCCUPIED"
+
+
+def test_bag_on_the_chair_supports_a_with_object_verdict(client):
+    body = analyse(client, [det("chair", 400, 400, 600, 750), det("backpack", 450, 450, 550, 600)],
+                   [verdict(0, "with_object", 0.4), verdict(0, "unoccupied", 0.35)])
+    assert body["seats"][0]["status"] == "HAS_OBJECT"
 
 
 def test_one_free_place_on_a_sofa_is_enough(client):

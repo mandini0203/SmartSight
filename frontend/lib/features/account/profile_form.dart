@@ -200,7 +200,8 @@ class ProfileFormController extends ChangeNotifier {
           },
         ),
         VoiceStep(
-          prompt: 'Choose a password of at least 8 letters and numbers, and say it now.',
+          prompt: 'Choose a password of at least 8 letters and numbers, and say it one character at a time. '
+              'For example: capital P, simple a, one, two, at, hashtag.',
           private: true,
           apply: (s) {
             final v = spokenToPassword(s);
@@ -208,7 +209,7 @@ class ProfileFormController extends ChangeNotifier {
               throw const VoiceStepError('That password is too short or has no number. Please say another one.');
             }
             password.text = v;
-            return 'Password entered, ${v.length} characters.';
+            return 'Password: ${spellPassword(v)}.';
           },
         ),
       ],
@@ -325,7 +326,7 @@ class ProfileFormController extends ChangeNotifier {
   }
 
   /// "0771234567" -> "0 7 7 1 2 3 4 5 6 7", so speech reads digits one by one.
-  static String _spell(String digits) => digits.split('').join(' ');
+  static String _spell(String digits) => spellNic(digits);
 
   @override
   void dispose() {
@@ -402,6 +403,8 @@ class ProfileForm extends StatelessWidget {
                 autofillHints: const [AutofillHints.newPassword],
                 errorText: e['password'],
                 fromSpeech: spokenToPassword,
+                readBack: spellPassword,
+                speechHint: 'Say each character, for example: capital P, simple a, one, two, at, hashtag.',
               ),
             ],
             const SectionHeading('Personal details'),
@@ -436,6 +439,8 @@ class ProfileForm extends StatelessWidget {
               ],
               errorText: e['nic'],
               fromSpeech: spokenToNic,
+              readBack: spellNic,
+              speechHint: 'Say each digit, and the letter V or X at the end if it has one.',
             ),
             _BirthdayTile(
               birthday: c.birthday,

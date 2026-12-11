@@ -110,6 +110,11 @@ class L10n {
 
   /// Turns a command spoken or typed in the current language into the English
   /// command the app understands. Other text is returned unchanged.
+  /// A label inside a sentence: "Email" -> "email", but abbreviations keep
+  /// their capitals ("NIC number" stays "NIC number", said "N I C").
+  static String inSentence(String label) =>
+      label.split(' ').map((w) => RegExp(r'^[A-Z]{2,}$').hasMatch(w) ? w : w.toLowerCase()).join(' ');
+
   static String commandToEnglish(String text) {
     if (current == AppLanguage.english) return text;
     final i = current.index - 1;
@@ -180,7 +185,7 @@ extension Translate on m.BuildContext {
   /// "Speak email": the microphone button next to a form field.
   String speakField(String label) {
     LanguageScope.depend(this);
-    if (L10n.current == AppLanguage.english) return 'Speak ${label.toLowerCase()}';
+    if (L10n.current == AppLanguage.english) return 'Speak ${L10n.inSentence(label)}';
     return kPhrases['Speak {1}']![L10n.current.index - 1].replaceAll('{1}', L10n.tr(label));
   }
 }

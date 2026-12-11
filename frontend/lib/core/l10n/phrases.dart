@@ -497,7 +497,12 @@ const Map<String, List<String>> kPhrases = {
   'Enter a WhatsApp number such as 0771234567.': ['0771234567 වැනි WhatsApp අංකයක් ඇතුළත් කරන්න.', '0771234567 போன்ற WhatsApp எண்ணை உள்ளிடவும்.', '0771234567のようなWhatsApp番号を入力してください。'],
   'BMI must be a number between 10 and 80.': ['BMI 10 සහ 80 අතර අංකයක් විය යුතුය.', 'BMI 10 முதல் 80 வரையிலான எண்ணாக இருக்க வேண்டும்.', 'BMIは10から80の数字にしてください。'],
   'What is your email address? Say it like: john dot perera at gmail dot com.': ['ඔබේ ඊමේල් ලිපිනය කුමක්ද? මෙලෙස කියන්න: john dot perera at gmail dot com.', 'உங்கள் மின்னஞ்சல் முகவரி என்ன? இப்படிச் சொல்லுங்கள்: john dot perera at gmail dot com.', 'メールアドレスは何ですか？「john dot perera at gmail dot com」のように言ってください。'],
-  'Choose a password of at least 8 letters and numbers, and say it now.': ['අකුරු සහ අංක 8කට වඩා ඇති මුරපදයක් තෝරා දැන් කියන්න.', 'குறைந்தது 8 எழுத்துகள், எண்கள் கொண்ட கடவுச்சொல்லைச் சொல்லுங்கள்.', '文字と数字で8文字以上のパスワードを今言ってください。'],
+  'Choose a password of at least 8 letters and numbers, and say it one character at a time.': ['අකුරු සහ අංක 8කට වඩා ඇති මුරපදයක් තෝරා, එක් අකුරක් බැගින් කියන්න.', 'குறைந்தது 8 எழுத்துகள், எண்கள் கொண்ட கடவுச்சொல்லைத் தேர்ந்தெடுத்து, ஒவ்வொரு எழுத்தாகச் சொல்லுங்கள்.', '文字と数字で8文字以上のパスワードを選び、一文字ずつ言ってください。'],
+  'For example: capital P, simple a, one, two, at, hashtag.': ['උදාහරණයක් ලෙස: capital P, simple a, one, two, at, hashtag.', 'உதாரணமாக: capital P, simple a, one, two, at, hashtag.', '例：capital P、simple a、one、two、at、hashtag。'],
+  'Say each character, for example: capital P, simple a, one, two, at, hashtag.': ['එක් එක් අකුර වෙන වෙනම කියන්න, උදාහරණයක් ලෙස: capital P, simple a, one, two, at, hashtag.', 'ஒவ்வொரு எழுத்தையும் தனித்தனியாகச் சொல்லுங்கள், உதாரணமாக: capital P, simple a, one, two, at, hashtag.', '一文字ずつ言ってください。例：capital P、simple a、one、two、at、hashtag。'],
+  'Say each digit, and the letter V or X at the end if it has one.': ['එක් එක් ඉලක්කම කියන්න, අවසානයේ V හෝ X ඇත්නම් එයද කියන්න.', 'ஒவ்வொரு இலக்கத்தையும், இறுதியில் V அல்லது X இருந்தால் அதையும் சொல்லுங்கள்.', '数字を一つずつ、最後にVかXがあればそれも言ってください。'],
+  'Say your password.': ['ඔබේ මුරපදය කියන්න.', 'உங்கள் கடவுச்சொல்லைச் சொல்லுங்கள்.', 'パスワードを言ってください。'],
+  'Say your NIC number.': ['ඔබේ ජාතික හැඳුනුම්පත් අංකය කියන්න.', 'உங்கள் NIC எண்ணைச் சொல்லுங்கள்.', 'NIC番号を言ってください。'],
   'That password is too short or has no number. Please say another one.': ['එම මුරපදය කෙටි හෝ අංකයක් නැත. කරුණාකර වෙනත් එකක් කියන්න.', 'அந்தக் கடவுச்சொல் குறுகியது அல்லது எண் இல்லை. வேறொன்றைச் சொல்லுங்கள்.', 'そのパスワードは短いか数字がありません。別のものを言ってください。'],
   'What is your first name?': ['ඔබේ මුල් නම කුමක්ද?', 'உங்கள் முதல் பெயர் என்ன?', '名前（名）は何ですか？'],
   'First name': ['මුල් නම', 'முதல் பெயர்', '名'],
@@ -711,6 +716,9 @@ final List<(RegExp, List<String>)> kPatterns = [
   (RegExp(r'^Did you want to (find object|find exit|find seat|identify colour|describe surroundings|read signs) or '
           r'(find object|find exit|find seat|identify colour|describe surroundings|read signs)\?$'),
       ['ඔබට අවශ්‍ය {1}ද, {2}ද?', 'நீங்கள் விரும்புவது {1}, அல்லது {2}?', 'ご希望は{1}、それとも{2}ですか？']),
+  // Read back after speaking a password or an NIC, one character at a time
+  (RegExp(r'^Password: (.+)\.$'), ['මුරපදය: {1}.', 'கடவுச்சொல்: {1}.', 'パスワード：{1}。']),
+  (RegExp(r'^NIC number: ([0-9VX ]+)\.$'), ['ජාතික හැඳුනුම්පත් අංකය: {1}.', 'NIC எண்: {1}.', 'NIC番号：{1}。']),
   // Doors and Signs: toilets and the words on signs
   (RegExp("^A men's toilet sign may be ($_where)\\.\$"), ['පිරිමි වැසිකිළි සංඥාවක් විය හැක, {1}.', 'ஆண்கள் கழிப்பறை அடையாளம் இருக்கலாம், {1}.', '男性用トイレの表示らしいもの、{1}です。']),
   (RegExp("^A women's toilet sign may be ($_where)\\.\$"), ['කාන්තා වැසිකිළි සංඥාවක් විය හැක, {1}.', 'பெண்கள் கழிப்பறை அடையாளம் இருக்கலாம், {1}.', '女性用トイレの表示らしいもの、{1}です。']),

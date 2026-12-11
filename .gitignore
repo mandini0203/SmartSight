@@ -24,3 +24,4 @@ frontend/android/app/.cxx/
 *.iml
 .idea/
 backend/models/intent_minilm/
+backend/datasets/

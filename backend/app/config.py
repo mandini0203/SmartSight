@@ -46,7 +46,13 @@ class Settings(BaseSettings):
     # "yolo_world": pretrained open-vocabulary YOLOv8-World (needs CLIP) verified
     #               by colour/geometry checks.
     # "heuristic":  OpenCV-only colour/geometry candidate finder (no model).
-    door_sign_backend: Literal["yolo_world", "heuristic"] = "yolo_world"
+    # "trained":    SmartSight's YOLOv8n fine-tuned for doors and exit signs, plus
+    #               YOLO-World for toilet signs (falls back to "yolo_world"). Use once
+    #               scripts/train_door_sign.py has made models/door_sign_yolov8/best.pt.
+    # "yolo_world": open-vocabulary YOLO-World for everything (not fine-tuned).
+    # "heuristic":  colour rules for exit signs only.
+    door_sign_backend: Literal["trained", "yolo_world", "heuristic"] = "yolo_world"
+    door_sign_trained_model_path: Path = BACKEND_DIR / "models" / "door_sign_yolov8" / "best.pt"
     door_sign_model_path: Path = BACKEND_DIR / "models" / "yolov8s-worldv2.pt"
     door_sign_confidence: float = Field(0.15, ge=0.01, le=0.99)
     # Reads the words on signs (EXIT, TOILET, LADIES, room names) with RapidOCR.
@@ -55,7 +61,8 @@ class Settings(BaseSettings):
 
     # --- Seat occupancy ---
     # "trained":    SmartSight's fine-tuned YOLOv8n (occupied / unoccupied /
-    #               with_object); rules are used only for seats it misses.
+    #               with_object), its verdicts weighed with the geometric rules
+    #               (person / item overlap); rules alone for seats it misses.
     # "rule_based": geometric rules over the general detector's boxes only.
     seat_occupancy_backend: Literal["trained", "rule_based"] = "trained"
     seat_occupancy_model_path: Path = BACKEND_DIR / "models" / "seat_occupancy_yolov8" / "best.pt"

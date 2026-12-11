@@ -35,7 +35,11 @@ from app.services.interfaces import (
 )
 from app.services.items.matcher import ClassicalItemMatcher, EmbeddingItemMatcher
 from app.services.seats.occupancy import SeatOccupancyDetector, load_seat_detector
-from app.services.signs.detector import HeuristicExitSignDetector, YoloWorldDoorSignDetector
+from app.services.signs.detector import (
+    HeuristicExitSignDetector,
+    TrainedDoorSignDetector,
+    YoloWorldDoorSignDetector,
+)
 from app.services.signs.text_reader import SignTextReader
 
 logger = logging.getLogger("smartsight.registry")
@@ -108,8 +112,20 @@ def build_services(settings: Settings) -> Services:
     elif settings.warmup_on_startup:
         detector.warmup()
 
-    door_sign: DoorSignDetector
-    if settings.door_sign_backend == "yolo_world":
+    door_sign: DoorSignDetector | None = None
+    if settings.door_sign_backend == "trained":
+        trained = TrainedDoorSignDetector(
+            settings.door_sign_trained_model_path, settings.door_sign_confidence,
+            settings.detection_image_size, settings.inference_device,
+            YoloWorldDoorSignDetector(settings.door_sign_model_path, settings.door_sign_confidence,
+                                      settings.detection_image_size, settings.inference_device),
+        )
+        trained.load()
+        if trained.is_ready():
+            door_sign = trained
+        else:
+            errors["door_sign"] = f"{trained.load_error}; using YOLO-World"
+    if door_sign is None and settings.door_sign_backend in ("trained", "yolo_world"):
         yw = YoloWorldDoorSignDetector(
             settings.door_sign_model_path, settings.door_sign_confidence,
             settings.detection_image_size, settings.inference_device,
@@ -120,7 +136,7 @@ def build_services(settings: Settings) -> Services:
         else:
             errors["door_sign"] = f"{yw.load_error}; using colour heuristic fallback (exit signs only)"
             door_sign = HeuristicExitSignDetector()
-    else:
+    elif door_sign is None:
         door_sign = HeuristicExitSignDetector()
 
     sign_text = None

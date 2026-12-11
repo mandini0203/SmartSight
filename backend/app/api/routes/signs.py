@@ -70,6 +70,8 @@ async def run_sign_detection(img: DecodedImage, frame: FrameInfo, services: Serv
     if not services.door_sign.is_ready():
         raise ServiceUnavailableError("The door and sign detector is not available.")
     start = time.perf_counter()
+    # Run one after the other: side by side, both models compete for the same
+    # CPU cores and a scan was slower overall.
     raw = await services.gate.run(services.door_sign.detect, img.rgb)
     if services.sign_text is not None:
         lines = await services.gate.run(services.sign_text.read, img.rgb)

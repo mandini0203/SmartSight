@@ -17,16 +17,20 @@ const List<String> kCocoClasses = [
 
 /// TFLite copies of the server's models, shipped inside the app.
 enum OnDeviceModel {
-  objects('assets/models/yolov8n_float16.tflite', kCocoClasses, 0.35),
-  seats('assets/models/seat_occupancy_float16.tflite', ['occupied', 'unoccupied', 'with_object'], 0.40);
+  objects('assets/models/yolov8n_float16.tflite', kCocoClasses, 0.35, 0.15),
+  seats('assets/models/seat_occupancy_float16.tflite', ['occupied', 'unoccupied', 'with_object'], 0.40, 0.20);
 
-  const OnDeviceModel(this.asset, this.classes, this.confidence);
+  const OnDeviceModel(this.asset, this.classes, this.confidence, this.runConfidence);
 
   final String asset;
   final List<String> classes;
 
   /// The same thresholds as the server.
   final double confidence;
+
+  /// The model runs down to this; weaker boxes are used only to confirm the
+  /// other model's seats (as on the server).
+  final double runConfidence;
 }
 
 class OnDeviceBox {
@@ -83,7 +87,7 @@ class PlatformOnDeviceModels implements OnDeviceModels {
     final r = (await _channel.invokeMapMethod<String, Object?>('detect', {
       'name': model.name,
       'jpeg': jpeg,
-      'confidence': model.confidence,
+      'confidence': model.runConfidence,
       'iou': 0.45,
       'maxResults': 50,
     }))!;
